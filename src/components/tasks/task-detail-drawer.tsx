@@ -137,13 +137,8 @@ export function TaskDetailDrawer({
             )}
 
             {task.hasReferencePhoto && (
-              <section className="grid gap-3 sm:grid-cols-2">
-                <div className="grid aspect-video place-items-center rounded-xl border border-dashed border-border bg-muted/60 text-muted-foreground">
-                  <div className="flex flex-col items-center gap-1 text-xs"><ImageIcon className="h-5 w-5" /> Before</div>
-                </div>
-                <div className="grid aspect-video place-items-center rounded-xl border border-dashed border-border bg-muted/60 text-muted-foreground">
-                  <div className="flex flex-col items-center gap-1 text-xs"><ImageIcon className="h-5 w-5" /> After</div>
-                </div>
+              <section className="rounded-xl border border-border bg-muted/40 p-4 text-sm leading-6 text-muted-foreground">
+                The reference image is unavailable here. Open Review to view before-and-after evidence once the collector has submitted proof.
               </section>
             )}
 

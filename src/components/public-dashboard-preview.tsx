@@ -1,457 +1,1001 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import {
+  ArrowLeft,
+  ArrowRight,
   BarChart3,
-  Bell,
   CheckCircle2,
-  ChevronDown,
   ClipboardCheck,
-  Clock3,
   Download,
-  FileText,
-  FileCheck2,
   LayoutDashboard,
   LockKeyhole,
-  MapPin,
-  Menu,
   MessageCircle,
   Plus,
   RotateCcw,
   Search,
   Settings,
   ShieldCheck,
-  Sparkles,
   Users,
-  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BrandLogo } from "@/components/brand-logo";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/demo-dialog";
+import {
+  DEMO_COLLECTORS,
+  DEMO_ZONES,
+  demoMetrics,
+  initialDemoTasks,
+  transitionDemoTask,
+  type DemoAction,
+  type DemoCollector,
+  type DemoTask,
+} from "@/lib/demo-workspace";
 
-type PreviewView = "overview" | "tasks" | "review" | "collectors" | "reports" | "settings";
-
-const navigation: Array<{ id: PreviewView; label: string; icon: typeof LayoutDashboard }> = [
+type View = "overview" | "tasks" | "review" | "collectors" | "reports" | "settings";
+const navigation = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "tasks", label: "Tasks", icon: ClipboardCheck },
   { id: "review", label: "Review", icon: ShieldCheck },
   { id: "collectors", label: "Collectors", icon: Users },
   { id: "reports", label: "Reports", icon: BarChart3 },
   { id: "settings", label: "Settings", icon: Settings },
-];
-
-interface DemoTask {
-  id: number;
-  title: string;
-  location: string;
-  status: string;
-  priority: string;
-  collector: string;
-  due: string;
-}
-
-const initialTasks: DemoTask[] = [
-  { id: 1, title: "Clear illegal dumping near Lakeside Park", location: "North zone · Ward 12", status: "Assigned", priority: "High", collector: "Maya Thompson", due: "Today, 4:30 PM" },
-  { id: 2, title: "Market recycling pickup", location: "Central zone · Market Street", status: "In progress", priority: "Medium", collector: "Jordan Lee", due: "Tomorrow" },
-  { id: 3, title: "Canal-side plastic cleanup", location: "East zone · Riverwalk", status: "Awaiting review", priority: "Urgent", collector: "Sam Rivera", due: "Oct 30" },
-  { id: 4, title: "Community garden waste removal", location: "West zone · Oak Avenue", status: "Approved", priority: "Low", collector: "Taylor Morgan", due: "Oct 27" },
-];
-
-const collectors = [
-  { name: "Maya Thompson", initials: "MT", zone: "North", status: "Active", assignments: 4, completion: "94%" },
-  { name: "Jordan Lee", initials: "JL", zone: "Central", status: "Active", assignments: 3, completion: "91%" },
-  { name: "Sam Rivera", initials: "SR", zone: "East", status: "In field", assignments: 2, completion: "96%" },
-  { name: "Taylor Morgan", initials: "TM", zone: "West", status: "Available", assignments: 1, completion: "89%" },
-];
+] as const;
+const copy: Record<View, [string, string]> = {
+  overview: ["Every cleanup, accounted for.", "Assign the work. See the proof. Report the result."],
+  tasks: ["Cleanup tasks", "A clear owner and next step for every field assignment."],
+  review: ["Review the evidence", "Compare the proof before counting work as complete."],
+  collectors: ["Your field team", "People, zones, and workload in one place."],
+  reports: [
+    "From fieldwork to a clear report",
+    "These figures follow the records in this sample workspace.",
+  ],
+  settings: ["Workspace & access", "Understand how live organizations use Polis."],
+};
+const inputClass =
+  "min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
 
 export function PublicDashboardPreview({ compact = false }: { compact?: boolean }) {
-  const [activeView, setActiveView] = useState<PreviewView>("overview");
-  const [demoTasks, setDemoTasks] = useState<DemoTask[]>(initialTasks);
+  const [view, setView] = useState<View>("overview");
+  const [tasks, setTasks] = useState(initialDemoTasks);
+  const [collectors, setCollectors] = useState<DemoCollector[]>(DEMO_COLLECTORS);
   const [query, setQuery] = useState("");
-  const [notice, setNotice] = useState("Try the controls — this sandbox resets when the page refreshes.");
+  const [status, setStatus] = useState("All statuses");
+  const [zone, setZone] = useState("All zones");
+  const [notice, setNotice] = useState(
+    "Start with Tasks to follow an assignment all the way to a report.",
+  );
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [reviewDecision, setReviewDecision] = useState<"pending" | "approved" | "rejected">("pending");
-  const [whatsappEnabled, setWhatsappEnabled] = useState(true);
-
-  const visibleTasks = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) return demoTasks;
-    return demoTasks.filter((task) => `${task.title} ${task.location} ${task.collector} ${task.status}`.toLowerCase().includes(normalized));
-  }, [demoTasks, query]);
-
-  function resetDemo() {
-    setDemoTasks(initialTasks);
-    setReviewDecision("pending");
-    setWhatsappEnabled(true);
+  const [addCollectorOpen, setAddCollectorOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [workspaceName, setWorkspaceName] = useState("Sample cleanup team");
+  const [workspaceDraft, setWorkspaceDraft] = useState(workspaceName);
+  const metrics = demoMetrics(tasks);
+  const selected = tasks.find((task) => task.id === selectedId) ?? null;
+  const filtered = tasks.filter(
+    (task) =>
+      `${task.title} ${task.collector} ${task.location} ${task.zone}`
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()) &&
+      (status === "All statuses" || task.status === status) &&
+      (zone === "All zones" || task.zone === zone),
+  );
+  function navigate(next: View) {
+    setView(next);
     setQuery("");
-    setNotice("Demo workspace reset to its original state.");
+    setStatus("All statuses");
+    setZone("All zones");
   }
-
-  function assignCollector(taskId: number, collector: string) {
-    setDemoTasks((current) => current.map((task) => task.id === taskId
-      ? { ...task, collector, status: "Assigned" }
-      : task));
-    setNotice(`Collector assignment updated to ${collector}. No live record was changed.`);
+  function reset() {
+    setTasks(initialDemoTasks());
+    setCollectors(DEMO_COLLECTORS);
+    setSelectedId(null);
+    setWorkspaceName("Sample cleanup team");
+    setWorkspaceDraft("Sample cleanup team");
+    navigate("overview");
+    setNotice("Sample workspace reset. Your previous demo changes have been cleared.");
   }
-
-  function simulateWhatsApp(task: DemoTask) {
-    setNotice(`Demo WhatsApp assignment prepared for ${task.collector}. No real message was sent.`);
+  function update(id: number, action: DemoAction) {
+    setTasks((current) =>
+      current.map((task) => (task.id === id ? transitionDemoTask(task, action) : task)),
+    );
+    setNotice(
+      action.type === "send"
+        ? "Assignment simulated. Try the collector’s ACCEPT or DECLINE response."
+        : action.type === "submit"
+          ? "Sample proof is ready. Review it, then see the updated report."
+          : action.type === "approve" || action.type === "reject"
+            ? "Review recorded in the demo. Overview, workload, and reports now reflect the decision."
+            : "Demo task updated. Follow the next available step in its details.",
+    );
   }
-
-  async function downloadReport() {
-    const { jsPDF } = await import("jspdf");
-    const doc = new jsPDF();
-    doc.setFillColor(20, 93, 174);
-    doc.rect(0, 0, 210, 34, "F");
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(21);
-    doc.text("Polis Systems", 16, 16);
-    doc.setFontSize(10);
-    doc.text("Illustrative Operations Report · Public Demo", 16, 25);
-    doc.setTextColor(24, 39, 58);
-    doc.setFontSize(15);
-    doc.text("Operations summary", 16, 48);
-    doc.setFontSize(10);
-    doc.text("Verified cleanups: 186", 16, 59);
-    doc.text("Active collectors: 32", 16, 67);
-    doc.text("Completion rate: 92%", 16, 75);
-    doc.text("Recorded waste: 4.8 tonnes", 16, 83);
-    doc.setFontSize(13);
-    doc.text("Illustrative task register", 16, 101);
-    let y = 112;
-    demoTasks.forEach((task, index) => {
-      doc.setFillColor(index % 2 === 0 ? 246 : 255, index % 2 === 0 ? 248 : 255, index % 2 === 0 ? 251 : 255);
-      doc.rect(14, y - 6, 182, 18, "F");
-      doc.setFontSize(9);
-      doc.setTextColor(24, 39, 58);
-      doc.text(task.title, 18, y);
-      doc.setTextColor(90, 105, 125);
-      doc.text(`${task.status} · ${task.collector} · ${task.location}`, 18, y + 7);
-      y += 20;
-    });
-    doc.setFontSize(8);
-    doc.setTextColor(105, 117, 134);
-    doc.text("Demo data only. This report contains no customer, collector, or production records.", 16, 286);
-    doc.save("polis-systems-demo-report.pdf");
-    setNotice("Sample PDF report downloaded using fictional demo data.");
+  async function download() {
+    setDownloading(true);
+    try {
+      const { downloadDemoReport } = await import("@/lib/demo-report");
+      downloadDemoReport(filtered, collectors, workspaceName);
+      setNotice("Sample PDF downloaded with the current filtered tasks and review decisions.");
+    } catch {
+      setNotice("The sample report could not download. Please try again.");
+    } finally {
+      setDownloading(false);
+    }
   }
-
-  function createTask(input: Omit<DemoTask, "id">) {
-    setDemoTasks((current) => [{ ...input, id: Math.max(...current.map((task) => task.id), 0) + 1 }, ...current]);
-    setCreateOpen(false);
-    setActiveView("tasks");
-    setNotice(`Demo task “${input.title}” created. It will disappear when the page refreshes.`);
-  }
-
   return (
-    <div data-dashboard-preview="read-only" className={cn(
-      "overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-[0_30px_70px_-32px_rgba(15,43,82,0.35)]",
-      compact ? "min-h-[34rem]" : "min-h-[calc(100vh-1rem)] sm:min-h-[calc(100vh-2rem)]",
-    )}>
-      <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 sm:px-5">
-        <div className="flex min-w-0 items-center gap-2 font-semibold">
+    <div
+      data-dashboard-preview="interactive"
+      className={cn(
+        "demo-workspace overflow-hidden rounded-2xl border border-slate-200 bg-[#f5f7fb] text-slate-800 shadow-xl shadow-slate-900/5",
+        !compact && "min-h-[calc(100dvh-1rem)] sm:min-h-[calc(100dvh-2rem)]",
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-100 bg-blue-50 px-4 py-2.5 text-xs text-blue-950 sm:px-6">
+        <span className="flex items-center gap-2">
           <LockKeyhole className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">Interactive sandbox · Fictional data · No production changes</span>
-        </div>
-        <button type="button" onClick={resetDemo} className="hidden shrink-0 items-center gap-1.5 rounded-full border border-amber-300/70 bg-white/70 px-2.5 py-1 font-semibold hover:bg-white sm:inline-flex"><RotateCcw className="h-3 w-3" /> Reset demo</button>
+          <span>
+            <strong>Interactive demo.</strong> Fictional records; resets on refresh. WhatsApp is
+            simulated.
+          </span>
+        </span>
+        <button
+          onClick={reset}
+          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 font-semibold hover:bg-blue-100"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Reset
+        </button>
       </div>
-
-      <div className="flex min-h-[inherit] flex-col md:flex-row">
-        <aside className="bg-[#0d2b4e] text-white md:w-52 md:shrink-0 lg:w-60">
-          <div className="hidden border-b border-white/10 px-5 py-5 md:block">
-            <p className="text-sm font-semibold tracking-tight">Polis Systems</p>
-            <p className="mt-0.5 text-[10px] uppercase tracking-[0.16em] text-sky-200/75">Operations Platform</p>
+      <div className="flex flex-col md:flex-row">
+        <aside className="flex shrink-0 flex-col bg-[#102e50] text-white md:w-52 lg:w-56">
+          <div className="hidden items-center gap-2.5 border-b border-white/10 px-5 py-6 md:flex">
+            <BrandLogo decorative className="h-9 w-9" />
+            <div>
+              <p className="font-semibold">Polis Systems</p>
+              <p className="mt-0.5 text-xs text-blue-100/70">Operations platform</p>
+            </div>
           </div>
-          <div className="flex gap-1 overflow-x-auto p-2 md:block md:space-y-1 md:p-3">
-            {navigation.map((item) => {
-              const Icon = item.icon;
-              const active = activeView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveView(item.id)}
-                  aria-pressed={active}
-                  className={cn(
-                    "flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors md:w-full md:text-sm",
-                    active ? "bg-white/14 text-white ring-1 ring-inset ring-white/10" : "text-sky-100/75 hover:bg-white/8 hover:text-white",
-                  )}
-                >
-                  <Icon className="h-4 w-4" /> {item.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-auto hidden border-t border-white/10 p-4 text-[10px] leading-4 text-sky-100/55 md:block">
-            Florida pilot · Illustrative workspace
+          <nav
+            aria-label="Demo workspace"
+            className="grid grid-cols-3 gap-1 p-2 md:flex md:flex-col md:p-3"
+          >
+            {navigation.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                onClick={() => navigate(id)}
+                aria-current={view === id ? "page" : undefined}
+                className={cn(
+                  "flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
+                  view === id
+                    ? "bg-white/15 text-white"
+                    : "text-blue-100/75 hover:bg-white/10 hover:text-white",
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+                {id === "review" && metrics.pending > 0 && (
+                  <span className="ml-auto rounded-md bg-white/15 px-1.5 text-xs">
+                    {metrics.pending}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+          <div className="mt-auto hidden space-y-3 border-t border-white/10 px-5 py-5 md:block">
+            <p className="text-xs leading-5 text-blue-100/65">
+              Explore the workflow here. Live workspaces require organization approval.
+            </p>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 text-xs font-semibold text-white hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Public website
+            </Link>
+            <Link to="/login" className="block text-xs font-semibold text-white hover:underline">
+              Log in to your workspace
+            </Link>
           </div>
         </aside>
-
-        <div className="min-w-0 flex-1 bg-[#f7f9fc]">
-          <header className="flex h-16 items-center gap-3 border-b border-slate-200 bg-white px-4 sm:px-5">
-            <Menu className="h-4 w-4 text-slate-500 md:hidden" />
-            <label className="flex h-9 min-w-0 max-w-md flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-400 focus-within:border-blue-300 focus-within:ring-2 focus-within:ring-blue-100">
-              <Search className="h-3.5 w-3.5" />
-              <input value={query} onChange={(event) => setQuery(event.target.value)} className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400" placeholder="Search demo tasks, collectors, zones…" />
-            </label>
-            <div className="relative ml-auto">
-              <button type="button" onClick={() => setNotificationsOpen((open) => !open)} aria-label="Demo notifications" aria-expanded={notificationsOpen} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Bell className="h-4 w-4" /></button>
-              {notificationsOpen && <div className="absolute right-0 top-10 z-30 w-64 rounded-xl border border-slate-200 bg-white p-4 shadow-xl"><p className="text-xs font-semibold text-slate-800">Demo notifications</p><p className="mt-2 text-[10px] leading-4 text-slate-500">Task updates, review alerts, and collector activity appear here in a live workspace.</p></div>}
+        <div className="min-w-0 flex-1">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
+            <div>
+              <p className="text-sm font-semibold">{workspaceName}</p>
+              <p className="mt-0.5 text-xs text-slate-500">Sample organization · Demo operator</p>
             </div>
-            <div className="hidden items-center gap-2 sm:flex">
-              <div className="grid h-8 w-8 place-items-center rounded-full bg-blue-50 text-[10px] font-bold text-blue-700">PS</div>
-              <div className="leading-tight">
-                <p className="text-[11px] font-semibold text-slate-800">Preview Workspace</p>
-                <p className="text-[9px] text-slate-400">Read-only tour</p>
-              </div>
-              <ChevronDown className="h-3 w-3 text-slate-400" />
-            </div>
+            <Link
+              to="/"
+              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-medium hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              Public site
+            </Link>
           </header>
-
-          <main className={cn("p-4 sm:p-5", compact ? "lg:p-5" : "lg:p-7")}>
-            <PreviewHeading view={activeView} onCreate={() => setCreateOpen(true)} onDownload={() => void downloadReport()} />
-            <div className="mb-4 flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-[10px] font-medium text-blue-900"><Sparkles className="h-3.5 w-3.5 shrink-0" /><span>{notice}</span></div>
-            {activeView === "overview" && <OverviewPreview compact={compact} tasks={visibleTasks} />}
-            {activeView === "tasks" && <TasksPreview tasks={visibleTasks} onAssign={assignCollector} onWhatsApp={simulateWhatsApp} />}
-            {activeView === "review" && <ReviewPreview decision={reviewDecision} onDecision={(decision) => { setReviewDecision(decision); setDemoTasks((current) => current.map((task) => task.id === 3 ? { ...task, status: decision === "approved" ? "Approved" : "Rejected" } : task)); setNotice(`Submission ${decision}. This demo decision is not saved to Supabase.`); }} />}
-            {activeView === "collectors" && <CollectorsPreview query={query} />}
-            {activeView === "reports" && <ReportsPreview onDownload={() => void downloadReport()} />}
-            {activeView === "settings" && <SettingsPreview enabled={whatsappEnabled} onToggle={() => { setWhatsappEnabled((enabled) => !enabled); setNotice("Demo workflow preference updated locally."); }} />}
-          </main>
-        </div>
-      </div>
-      {createOpen && <CreateDemoTaskDialog onClose={() => setCreateOpen(false)} onCreate={createTask} />}
-    </div>
-  );
-}
-
-function PreviewHeading({ view, onCreate, onDownload }: { view: PreviewView; onCreate: () => void; onDownload: () => void }) {
-  const copy: Record<PreviewView, [string, string]> = {
-    overview: ["Operations Overview", "A live view of cleanup activity across every zone"],
-    tasks: ["Cleanup Tasks", "Create, assign, and monitor field operations"],
-    review: ["Proof Review", "Verify before-and-after evidence from collectors"],
-    collectors: ["Field Collectors", "Coordinate people, zones, and active assignments"],
-    reports: ["Impact Reports", "Turn verified work into clear operational reporting"],
-    settings: ["Workspace Settings", "Manage organization and workflow preferences"],
-  };
-  return (
-    <div className="mb-5 flex items-start justify-between gap-4">
-      <div>
-        <p className="text-lg font-semibold tracking-[-0.025em] text-slate-950 sm:text-xl">{copy[view][0]}</p>
-        <p className="mt-1 text-xs text-slate-500">{copy[view][1]}</p>
-      </div>
-      {view === "tasks" && <DemoAction onClick={onCreate}><Plus className="h-3.5 w-3.5" /> Create task</DemoAction>}
-      {view === "reports" && <DemoAction onClick={onDownload}><Download className="h-3.5 w-3.5" /> Download PDF</DemoAction>}
-    </div>
-  );
-}
-
-function OverviewPreview({ compact, tasks }: { compact: boolean; tasks: DemoTask[] }) {
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Metric label="Active tasks" value="24" icon={<ClipboardCheck className="h-4 w-4" />} primary />
-        <Metric label="Verified submissions" value="186" icon={<CheckCircle2 className="h-4 w-4" />} />
-        <Metric label="Field collectors" value="32" icon={<Users className="h-4 w-4" />} />
-        <Metric label="Completion rate" value="92%" icon={<BarChart3 className="h-4 w-4" />} />
-      </div>
-      <div className={cn("grid gap-4", compact ? "xl:grid-cols-[1.15fr_.85fr]" : "lg:grid-cols-[1.15fr_.85fr]")}>
-        <Panel title="Recent tasks">
-          <div className="divide-y divide-slate-100">
-            {tasks.slice(0, 3).map((task) => (
-              <div key={task.title} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-slate-800">{task.title}</p>
-                  <p className="mt-1 truncate text-[10px] text-slate-400">{task.location}</p>
-                </div>
-                <StatusPill status={task.status} />
+          <div className={cn("space-y-5 p-4 sm:p-6", !compact && "lg:p-8")}>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl">
+                  {copy[view][0]}
+                </h2>
+                <p className="mt-1.5 max-w-xl text-sm leading-6 text-slate-500">{copy[view][1]}</p>
               </div>
-            ))}
-          </div>
-        </Panel>
-        <Panel title="Weekly completion">
-          <div className="flex h-36 items-end gap-2 pt-3" aria-label="Illustrative weekly completion chart">
-            {[42, 58, 47, 72, 64, 86, 76].map((height, index) => (
-              <div key={index} className="flex flex-1 flex-col items-center gap-2">
-                <div className="w-full rounded-t-md bg-blue-100" style={{ height: `${height}%` }}>
-                  <div className="h-full w-full rounded-t-md bg-blue-600/80" />
-                </div>
-                <span className="text-[9px] text-slate-400">{"MTWTFSS"[index]}</span>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-    </div>
-  );
-}
-
-function TasksPreview({ tasks, onAssign, onWhatsApp }: { tasks: DemoTask[]; onAssign: (taskId: number, collector: string) => void; onWhatsApp: (task: DemoTask) => void }) {
-  return (
-    <Panel title="All tasks" badge={`${tasks.length} shown`}>
-      <div className="-mx-4 overflow-x-auto sm:-mx-5">
-        <table className="w-full min-w-[700px] text-left">
-          <thead><tr className="border-y border-slate-100 bg-slate-50/75 text-[9px] uppercase tracking-[0.12em] text-slate-400">
-            <th className="px-5 py-2.5">Task</th><th className="px-3 py-2.5">Status</th><th className="px-3 py-2.5">Priority</th><th className="px-3 py-2.5">Collector assignment</th><th className="px-3 py-2.5">Due</th><th className="px-5 py-2.5">Workflow</th>
-          </tr></thead>
-          <tbody className="divide-y divide-slate-100">
-            {tasks.map((task) => <tr key={task.title} className="text-xs text-slate-600">
-              <td className="px-5 py-3"><p className="font-semibold text-slate-800">{task.title}</p><p className="mt-0.5 text-[10px] text-slate-400">{task.location}</p></td>
-              <td className="px-3 py-3"><StatusPill status={task.status} /></td>
-              <td className="px-3 py-3"><PriorityPill priority={task.priority} /></td>
-              <td className="px-3 py-3"><select aria-label={`Assign collector for ${task.title}`} value={task.collector} onChange={(event) => onAssign(task.id, event.target.value)} className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[10px] text-slate-700 outline-none focus:border-blue-400">{collectors.map((collector) => <option key={collector.name}>{collector.name}</option>)}</select></td><td className="px-3 py-3">{task.due}</td><td className="px-5 py-3"><button type="button" onClick={() => onWhatsApp(task)} className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[9px] font-semibold text-emerald-700 hover:bg-emerald-100"><MessageCircle className="h-3 w-3" /> Send assignment</button></td>
-            </tr>)}
-          </tbody>
-        </table>
-      </div>
-      {tasks.length === 0 && <p className="py-8 text-center text-xs text-slate-500">No demo tasks match your search.</p>}
-    </Panel>
-  );
-}
-
-function ReviewPreview({ decision, onDecision }: { decision: "pending" | "approved" | "rejected"; onDecision: (decision: "approved" | "rejected") => void }) {
-  return (
-    <div className="grid gap-4 lg:grid-cols-[.88fr_1.12fr]">
-      <Panel title="Waiting for review" badge="3 submissions">
-        <div className="space-y-2">
-          {["Canal-side plastic cleanup", "Transit stop litter removal", "School grounds cleanup"].map((title, index) => (
-            <div key={title} className={cn("rounded-xl border p-3", index === 0 ? "border-blue-200 bg-blue-50/65" : "border-slate-100 bg-white")}>
-              <div className="flex items-start justify-between gap-3"><p className="text-xs font-semibold text-slate-800">{title}</p><span className="text-[9px] text-slate-400">{index + 1}h ago</span></div>
-              <p className="mt-1 text-[10px] text-slate-500">Submitted by {collectors[index]?.name}</p>
+              {view === "tasks" && (
+                <Action onClick={() => setCreateOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  Create task
+                </Action>
+              )}
+              {view === "collectors" && (
+                <Action onClick={() => setAddCollectorOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  Add collector
+                </Action>
+              )}
+              {view === "reports" && (
+                <Action disabled={downloading} onClick={() => void download()}>
+                  <Download className="h-4 w-4" />
+                  {downloading ? "Preparing…" : "Download PDF"}
+                </Action>
+              )}
             </div>
-          ))}
-        </div>
-      </Panel>
-      <Panel title="Proof comparison">
-        <div className="grid grid-cols-2 gap-3">
-          <ProofFrame label="Before" dirty />
-          <ProofFrame label="After" />
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 text-[10px] text-slate-500">
-          <div><span className="block font-semibold text-slate-700">Waste category</span>Plastic litter</div>
-          <div><span className="block font-semibold text-slate-700">Reported quantity</span>18 bags</div>
-        </div>
-        <div className="mt-4 flex items-center justify-between gap-2"><StatusPill status={decision === "pending" ? "Awaiting review" : decision === "approved" ? "Approved" : "Rejected"} /><div className="flex gap-2"><DemoAction subtle onClick={() => onDecision("rejected")}>Reject</DemoAction><DemoAction onClick={() => onDecision("approved")}>Approve proof</DemoAction></div></div>
-      </Panel>
-    </div>
-  );
-}
-
-function CollectorsPreview({ query }: { query: string }) {
-  const normalized = query.trim().toLowerCase();
-  const visibleCollectors = normalized ? collectors.filter((collector) => `${collector.name} ${collector.zone} ${collector.status}`.toLowerCase().includes(normalized)) : collectors;
-  return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {visibleCollectors.map((collector) => (
-        <div key={collector.name} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-xs font-bold text-blue-700">{collector.initials}</div>
-            <div><p className="text-xs font-semibold text-slate-800">{collector.name}</p><p className="mt-0.5 text-[10px] text-slate-400">{collector.zone} zone</p></div>
+            <p
+              role="status"
+              className="rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3 text-sm leading-5 text-blue-900"
+            >
+              {notice}
+            </p>
+            {view === "overview" && (
+              <>
+                <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                  <Metric value={metrics.active} label="Active assignments" />
+                  <Metric value={metrics.pending} label="Awaiting review" />
+                  <Metric value={metrics.approved} label="Verified cleanups" />
+                  <Metric value={collectors.length} label="Field collectors" />
+                </div>
+                <Panel title="Try the complete workflow">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {[
+                      {
+                        label: "01 · Assign the work",
+                        text: "Choose a collector, then simulate the WhatsApp handoff.",
+                        view: "tasks" as View,
+                      },
+                      {
+                        label: "02 · Verify the result",
+                        text: "Inspect sample proof and record an approval or rejection.",
+                        view: "review" as View,
+                      },
+                      {
+                        label: "03 · Share the report",
+                        text: "Download a PDF built from the records you just changed.",
+                        view: "reports" as View,
+                      },
+                    ].map((step) => (
+                      <button
+                        key={step.label}
+                        onClick={() => navigate(step.view)}
+                        className="group rounded-xl border border-slate-200 p-4 text-left hover:border-blue-300 hover:bg-blue-50/40"
+                      >
+                        <p className="text-sm font-semibold text-blue-800">{step.label}</p>
+                        <p className="mt-2 text-sm leading-6 text-slate-500">{step.text}</p>
+                        <ArrowRight className="mt-3 h-4 w-4 text-blue-600 transition-transform group-hover:translate-x-1" />
+                      </button>
+                    ))}
+                  </div>
+                </Panel>
+                <Panel title="Recent tasks">
+                  <div className="divide-y divide-slate-100">
+                    {tasks.slice(0, 5).map((task) => (
+                      <button
+                        key={task.id}
+                        onClick={() => setSelectedId(task.id)}
+                        className="flex w-full flex-wrap items-center justify-between gap-3 py-3 text-left hover:bg-slate-50"
+                      >
+                        <div>
+                          <p className="text-sm font-medium">{task.title}</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {task.collector || "Unassigned"} · {task.zone}
+                          </p>
+                        </div>
+                        <Status value={task.status} />
+                      </button>
+                    ))}
+                  </div>
+                </Panel>
+              </>
+            )}
+            {(view === "tasks" || view === "reports" || view === "collectors") && (
+              <div className="flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                <label className="flex min-w-0 flex-1 basis-48 items-center gap-2">
+                  <Search className="h-4 w-4 text-slate-400" />
+                  <input
+                    aria-label="Search demo records"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={
+                      view === "collectors"
+                        ? "Search collectors…"
+                        : "Search task, location, collector…"
+                    }
+                    className={inputClass}
+                  />
+                </label>
+                <select
+                  aria-label="Filter by zone"
+                  value={zone}
+                  onChange={(e) => setZone(e.target.value)}
+                  className={cn(inputClass, "w-auto")}
+                >
+                  <option>All zones</option>
+                  {DEMO_ZONES.map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+                {view !== "collectors" && (
+                  <select
+                    aria-label="Filter by status"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                    className={cn(inputClass, "w-auto")}
+                  >
+                    <option>All statuses</option>
+                    {[
+                      "Draft",
+                      "Assigned",
+                      "Awaiting response",
+                      "In progress",
+                      "Awaiting review",
+                      "Approved",
+                      "Rejected",
+                      "Declined",
+                    ].map((item) => (
+                      <option key={item}>{item}</option>
+                    ))}
+                  </select>
+                )}
+                {(query || zone !== "All zones" || status !== "All statuses") && (
+                  <Action
+                    secondary
+                    onClick={() => {
+                      setQuery("");
+                      setStatus("All statuses");
+                      setZone("All zones");
+                    }}
+                  >
+                    Clear filters
+                  </Action>
+                )}
+              </div>
+            )}
+            {view === "tasks" && (
+              <Panel title={`${filtered.length} tasks`}>
+                <TaskTable tasks={filtered} onSelect={setSelectedId} />
+              </Panel>
+            )}
+            {view === "review" && (
+              <Panel title={`${metrics.pending} submissions waiting for review`}>
+                <p className="mb-4 text-sm leading-6 text-slate-500">
+                  Select a submission to compare its sample evidence. Decisions also update the
+                  task, activity trail, and report.
+                </p>
+                {tasks
+                  .filter((task) =>
+                    ["Awaiting review", "Approved", "Rejected"].includes(task.status),
+                  )
+                  .map((task) => (
+                    <button
+                      key={task.id}
+                      onClick={() => setSelectedId(task.id)}
+                      className="mb-2 flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 text-left hover:border-blue-300"
+                    >
+                      <div>
+                        <p className="text-sm font-semibold">{task.title}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {task.collector} · {task.quantity || "Quantity pending"}
+                        </p>
+                      </div>
+                      <Status value={task.status} />
+                    </button>
+                  ))}
+                {metrics.pending === 0 && (
+                  <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+                    All current submissions have been reviewed. Submit sample proof from an
+                    in-progress task to try another.
+                  </p>
+                )}
+              </Panel>
+            )}
+            {view === "collectors" && (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {collectors
+                  .filter(
+                    (person) =>
+                      `${person.name} ${person.zone}`
+                        .toLowerCase()
+                        .includes(query.trim().toLowerCase()) &&
+                      (zone === "All zones" || person.zone === zone),
+                  )
+                  .map((person) => {
+                    const assigned = tasks.filter((task) => task.collector === person.name);
+                    return (
+                      <Panel key={person.name} title={person.name}>
+                        <p className="text-sm text-slate-500">
+                          {person.zone} zone · Active collector
+                        </p>
+                        <dl className="mt-4 grid grid-cols-2 gap-3">
+                          <div>
+                            <dt className="text-xs text-slate-500">Current workload</dt>
+                            <dd className="mt-1 text-xl font-semibold">
+                              {
+                                assigned.filter(
+                                  (task) =>
+                                    !["Approved", "Rejected", "Declined"].includes(task.status),
+                                ).length
+                              }
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs text-slate-500">Verified tasks</dt>
+                            <dd className="mt-1 text-xl font-semibold">
+                              {assigned.filter((task) => task.status === "Approved").length}
+                            </dd>
+                          </div>
+                        </dl>
+                      </Panel>
+                    );
+                  })}
+              </div>
+            )}
+            {view === "reports" && (
+              <>
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <Metric label="Tasks in report" value={filtered.length} />
+                  <Metric label="Awaiting review" value={demoMetrics(filtered).pending} />
+                  <Metric label="Verified tasks" value={demoMetrics(filtered).approved} />
+                  <Metric
+                    label="Approval completion"
+                    value={`${demoMetrics(filtered).completion}%`}
+                  />
+                </div>
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <Panel title="Verified tasks by zone">
+                    <div className="space-y-4">
+                      {DEMO_ZONES.map((item) => {
+                        const count = filtered.filter(
+                          (task) => task.zone === item && task.status === "Approved",
+                        ).length;
+                        return (
+                          <div
+                            key={item}
+                            className="grid grid-cols-[4rem_1fr_2rem] items-center gap-3 text-sm"
+                          >
+                            <span>{item}</span>
+                            <div className="h-2.5 rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-blue-600"
+                                style={{
+                                  width: `${(count / Math.max(1, demoMetrics(filtered).approved)) * 100}%`,
+                                }}
+                              />
+                            </div>
+                            <span>{count}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Panel>
+                  <Panel title="Evidence before impact">
+                    <p className="text-sm leading-7 text-slate-600">
+                      Only approved tasks count as verified cleanups. Collector-reported quantities
+                      retain their original units, such as bags; this demo does not convert them
+                      into a tonnage figure.
+                    </p>
+                    <p className="mt-3 text-sm leading-7 text-slate-600">
+                      The PDF includes the filtered tasks, collector assignments, reported
+                      quantities, and review reasons.
+                    </p>
+                  </Panel>
+                </div>
+                <Panel title="Report register">
+                  <TaskTable tasks={filtered} onSelect={setSelectedId} />
+                </Panel>
+              </>
+            )}
+            {view === "settings" && (
+              <Panel title="Sample workspace preferences">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setWorkspaceName(workspaceDraft.trim() || "Sample cleanup team");
+                    setNotice("Demo workspace name updated for this session and its PDF reports.");
+                  }}
+                  className="max-w-lg space-y-4"
+                >
+                  <Field label="Demo workspace name">
+                    <input
+                      required
+                      pattern=".*\S.*"
+                      maxLength={80}
+                      className={inputClass}
+                      value={workspaceDraft}
+                      onChange={(e) => setWorkspaceDraft(e.target.value)}
+                    />
+                  </Field>
+                  <Action submit>Save demo name</Action>
+                </form>
+                <div className="mt-6 border-t border-slate-100 pt-5 text-sm leading-7 text-slate-600">
+                  <p>
+                    <strong className="text-slate-900">Live access:</strong> new accounts need
+                    approval before they can use their organization’s records.
+                  </p>
+                  <p className="mt-2">
+                    <strong className="text-slate-900">Collector channel:</strong> the live WhatsApp
+                    workflow supports task acceptance, photo proof, waste details, and review
+                    outcome messages, subject to sender and template setup.
+                  </p>
+                  <p className="mt-2">
+                    <strong className="text-slate-900">Public demo:</strong> sample changes stay in
+                    this page until refresh. No WhatsApp messages are sent.
+                  </p>
+                </div>
+              </Panel>
+            )}
           </div>
-          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-[10px]"><span className="text-emerald-700">● {collector.status}</span><span className="text-slate-500">{collector.assignments} active</span></div>
-          <div className="mt-3"><div className="flex justify-between text-[9px] text-slate-400"><span>Completion</span><span>{collector.completion}</span></div><div className="mt-1 h-1.5 rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: collector.completion }} /></div></div>
         </div>
-      ))}
-    </div>
-  );
-}
-
-function ReportsPreview({ onDownload }: { onDownload: () => void }) {
-  return (
-    <div className="grid gap-4 lg:grid-cols-[1.2fr_.8fr]">
-      <Panel title="Verified work by zone" badge="Last 30 days">
-        <div className="space-y-4 py-2">
-          {[['North', 88], ['Central', 72], ['East', 64], ['West', 51], ['South', 43]].map(([zone, value]) => (
-            <div key={zone as string} className="grid grid-cols-[3.5rem_1fr_2rem] items-center gap-3 text-[10px]"><span className="font-medium text-slate-600">{zone}</span><div className="h-2 rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${value}%` }} /></div><span className="text-right text-slate-400">{value}</span></div>
-          ))}
-        </div>
-      </Panel>
-      <Panel title="Impact summary">
-        <div className="grid grid-cols-2 gap-3">
-          <ReportMetric value="4.8t" label="Waste recorded" />
-          <ReportMetric value="186" label="Verified cleanups" />
-          <ReportMetric value="92%" label="Completion rate" />
-          <ReportMetric value="5" label="Active zones" />
-        </div>
-        <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50 p-3 text-[10px] leading-4 text-blue-900">Reports connect every metric to verified task and submission records.</div>
-        <button type="button" onClick={onDownload} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-800"><FileText className="h-3.5 w-3.5" /> Download sample PDF report</button>
-      </Panel>
-    </div>
-  );
-}
-
-function SettingsPreview({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
-  return (
-    <Panel title="Organization profile" badge="Locked in preview">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <PreviewField label="Organization name" value="Polis Demo Partnership" />
-        <PreviewField label="Operating region" value="Florida pilot" />
-        <PreviewField label="Default task window" value="48 hours" />
-        <PreviewField label="Proof requirement" value="Before and after photos" />
       </div>
-      <div className="mt-5 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-4"><div><p className="text-xs font-semibold text-slate-800">WhatsApp field workflow</p><p className="mt-1 text-[10px] text-slate-500">Assignments, proof collection, and review outcomes</p></div><button type="button" role="switch" aria-checked={enabled} onClick={onToggle} className={cn("h-5 w-9 rounded-full p-0.5 transition-colors", enabled ? "bg-blue-600" : "bg-slate-300")}><span className={cn("block h-4 w-4 rounded-full bg-white shadow transition-transform", enabled && "translate-x-4")} /></button></div>
-    </Panel>
+      <Dialog
+        open={selected !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedId(null);
+        }}
+      >
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+          {selected && (
+            <TaskDetails
+              key={selected.id}
+              task={selected}
+              collectors={collectors}
+              onAction={(action) => update(selected.id, action)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <CreateTask
+            collectors={collectors}
+            onSave={(task) => {
+              setTasks((current) => [
+                { ...task, id: Math.max(...current.map((item) => item.id), 0) + 1 },
+                ...current,
+              ]);
+              setCreateOpen(false);
+              navigate("tasks");
+              setNotice(
+                "Task created. Open its details to assign and simulate the field workflow.",
+              );
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+      <Dialog open={addCollectorOpen} onOpenChange={setAddCollectorOpen}>
+        <DialogContent>
+          <CollectorForm
+            onSave={(person) => {
+              if (
+                collectors.some(
+                  (existing) => existing.name.toLowerCase() === person.name.toLowerCase(),
+                )
+              ) {
+                setNotice("A demo collector with that name already exists.");
+                return;
+              }
+              setCollectors((current) => [...current, person]);
+              setAddCollectorOpen(false);
+              setNotice("Demo collector added and available in task assignment.");
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 
-function Panel({ title, badge, children }: { title: string; badge?: string; children: ReactNode }) {
-  return <section className="overflow-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="mb-4 flex items-center justify-between gap-3"><h3 className="text-xs font-semibold text-slate-800">{title}</h3>{badge && <span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] font-medium text-slate-500">{badge}</span>}</div>{children}</section>;
+function TaskTable({ tasks, onSelect }: { tasks: DemoTask[]; onSelect: (id: number) => void }) {
+  if (!tasks.length)
+    return (
+      <p className="py-8 text-center text-sm text-slate-500">
+        No tasks match these filters. Clear them to see all records.
+      </p>
+    );
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[630px] text-left text-sm">
+        <thead className="border-b border-slate-200 text-xs text-slate-500">
+          <tr>
+            {["Task / location", "Status", "Priority", "Collector", "Details"].map((label) => (
+              <th key={label} scope="col" className="px-3 py-3 font-medium">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {tasks.map((task) => (
+            <tr key={task.id}>
+              <td className="max-w-64 px-3 py-4">
+                <p className="font-medium">{task.title}</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {task.location} · {task.zone}
+                </p>
+              </td>
+              <td className="px-3 py-4">
+                <Status value={task.status} />
+              </td>
+              <td className="px-3 py-4">{task.priority}</td>
+              <td className="px-3 py-4">{task.collector || "Unassigned"}</td>
+              <td className="px-3 py-4">
+                <button
+                  onClick={() => onSelect(task.id)}
+                  aria-label={`Open ${task.title}`}
+                  className="min-h-10 rounded-lg px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+                >
+                  Open →
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
-function Metric({ label, value, icon, primary = false }: { label: string; value: string; icon: ReactNode; primary?: boolean }) {
-  return <div className={cn("rounded-xl border p-3.5 shadow-sm sm:p-4", primary ? "border-blue-700 bg-blue-700 text-white" : "border-slate-200 bg-white text-slate-900")}><div className="flex items-center justify-between"><span className={cn("text-[10px] font-medium", primary ? "text-blue-100" : "text-slate-500")}>{label}</span><span className={cn("grid h-7 w-7 place-items-center rounded-lg", primary ? "bg-white/15" : "bg-blue-50 text-blue-700")}>{icon}</span></div><p className="mt-3 text-xl font-semibold tracking-tight sm:text-2xl">{value}</p></div>;
+function TaskDetails({
+  task,
+  collectors,
+  onAction,
+}: {
+  task: DemoTask;
+  collectors: DemoCollector[];
+  onAction: (action: DemoAction) => void;
+}) {
+  const [quantity, setQuantity] = useState("8 bags");
+  const [reason, setReason] = useState("");
+  const [assignee, setAssignee] = useState(task.collector || collectors[0]?.name || "");
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="pr-6 leading-7">{task.title}</DialogTitle>
+        <DialogDescription>
+          {task.location} · {task.zone} zone · Fictional demo task
+        </DialogDescription>
+      </DialogHeader>
+      <div className="space-y-5">
+        <Status value={task.status} />
+        <p className="text-sm text-slate-600">
+          Collector: <strong>{task.collector || "Unassigned"}</strong> · {task.waste}
+        </p>
+        {["Draft", "Assigned", "Declined"].includes(task.status) && (
+          <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+            <Field label="Assign or reassign collector">
+              <select
+                className={inputClass}
+                value={assignee}
+                onChange={(e) => setAssignee(e.target.value)}
+              >
+                {collectors.map((person) => (
+                  <option key={person.name}>{person.name}</option>
+                ))}
+              </select>
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Action secondary onClick={() => onAction({ type: "assign", collector: assignee })}>
+                Save assignment
+              </Action>
+              {task.status === "Assigned" && (
+                <Action onClick={() => onAction({ type: "send" })}>
+                  <MessageCircle className="h-4 w-4" />
+                  Simulate WhatsApp send
+                </Action>
+              )}
+            </div>
+          </div>
+        )}
+        {task.status === "Awaiting response" && (
+          <Panel title="Collector’s WhatsApp view">
+            <p className="mb-4 text-sm leading-6 text-slate-600">
+              Polis task assignment: {task.title}. Reply ACCEPT or DECLINE. These buttons simulate
+              the collector response.
+            </p>
+            <div className="flex gap-2">
+              <Action onClick={() => onAction({ type: "accept" })}>ACCEPT</Action>
+              <Action secondary onClick={() => onAction({ type: "decline" })}>
+                DECLINE
+              </Action>
+            </div>
+          </Panel>
+        )}
+        {task.status === "In progress" && (
+          <Panel title="Collector proof submission">
+            <p className="mb-4 text-sm leading-6 text-slate-600">
+              Use the supplied sample before-and-after proof to demonstrate the field submission.
+              Enter a quantity with its unit.
+            </p>
+            <Field label="Reported quantity">
+              <input
+                className={inputClass}
+                maxLength={80}
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+              />
+            </Field>
+            <div className="mt-3">
+              <Action
+                disabled={!quantity.trim()}
+                onClick={() => onAction({ type: "submit", quantity })}
+              >
+                Submit sample proof
+              </Action>
+            </div>
+          </Panel>
+        )}
+        {["Awaiting review", "Approved", "Rejected"].includes(task.status) && (
+          <>
+            <figure>
+              <img
+                src="/cleanup-before-after.svg"
+                alt="Illustrative cleanup example, waste before collection on the left and a cleared site after collection on the right"
+                className="max-h-72 w-full rounded-xl border border-slate-200 object-contain bg-slate-50"
+              />
+              <figcaption className="mt-2 text-xs text-slate-500">
+                Sample evidence supplied for the demo; not proof of a live Polis cleanup.
+              </figcaption>
+            </figure>
+            <p className="text-sm">
+              <strong>Reported quantity:</strong> {task.quantity}
+            </p>
+            {task.status === "Awaiting review" && (
+              <>
+                <Field label="Rejection reason (required only when rejecting)">
+                  <textarea
+                    className={inputClass}
+                    maxLength={500}
+                    rows={3}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="Explain what needs to be corrected…"
+                  />
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                  <Action onClick={() => onAction({ type: "approve" })}>
+                    <CheckCircle2 className="h-4 w-4" />
+                    Approve proof
+                  </Action>
+                  <Action
+                    secondary
+                    disabled={!reason.trim()}
+                    onClick={() => onAction({ type: "reject", reason })}
+                  >
+                    Reject with reason
+                  </Action>
+                </div>
+              </>
+            )}
+            {task.reason && (
+              <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-900">
+                Rejection reason: {task.reason}
+              </p>
+            )}
+          </>
+        )}
+        <div className="border-t border-slate-200 pt-4">
+          <h3 className="text-sm font-semibold">Activity trail</h3>
+          <ol className="mt-3 space-y-2">
+            {task.history.map((event, index) => (
+              <li key={`${index}-${event}`} className="flex gap-2 text-sm text-slate-500">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
+                {event}
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </>
+  );
 }
-
-function DemoAction({ children, subtle = false, onClick }: { children: ReactNode; subtle?: boolean; onClick: () => void }) {
-  return <button type="button" onClick={onClick} className={cn("inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[10px] font-semibold transition-colors", subtle ? "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50" : "bg-blue-700 text-white hover:bg-blue-800")}>{children}</button>;
-}
-
-function StatusPill({ status }: { status: string }) {
-  const styles = status === "Approved" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : status === "Awaiting review" ? "border-violet-200 bg-violet-50 text-violet-700" : status === "In progress" ? "border-amber-200 bg-amber-50 text-amber-700" : "border-blue-200 bg-blue-50 text-blue-700";
-  return <span className={cn("inline-flex whitespace-nowrap rounded-full border px-2 py-1 text-[9px] font-semibold", styles)}>{status}</span>;
-}
-
-function PriorityPill({ priority }: { priority: string }) {
-  const style = priority === "Urgent" ? "text-rose-700" : priority === "High" ? "text-orange-700" : priority === "Medium" ? "text-amber-700" : "text-slate-500";
-  return <span className={cn("text-[10px] font-semibold", style)}>● {priority}</span>;
-}
-
-function ProofFrame({ label, dirty = false }: { label: string; dirty?: boolean }) {
-  return <div><div className={cn("relative grid aspect-[4/3] place-items-center overflow-hidden rounded-lg border", dirty ? "border-amber-200 bg-[linear-gradient(145deg,#d9c8a6,#8f795b)]" : "border-emerald-200 bg-[linear-gradient(145deg,#d8ead7,#82a979)]")}><MapPin className="h-5 w-5 text-white/80" /><div className={cn("absolute inset-x-3 bottom-3 h-3 rounded-full blur-sm", dirty ? "bg-slate-800/45" : "bg-emerald-900/20")} /></div><p className="mt-1.5 text-[9px] font-semibold uppercase tracking-wide text-slate-400">{label}</p></div>;
-}
-
-function ReportMetric({ value, label }: { value: string; label: string }) {
-  return <div className="rounded-lg border border-slate-100 bg-slate-50 p-3"><p className="text-lg font-semibold tracking-tight text-slate-900">{value}</p><p className="mt-1 text-[9px] text-slate-400">{label}</p></div>;
-}
-
-function PreviewField({ label, value }: { label: string; value: string }) {
-  return <label className="block"><span className="text-[10px] font-semibold text-slate-600">{label}</span><span className="mt-1.5 block rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">{value}</span></label>;
-}
-
-function CreateDemoTaskDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (task: Omit<DemoTask, "id">) => void }) {
-  const [title, setTitle] = useState("");
-  const [location, setLocation] = useState("North zone · New site");
-  const [priority, setPriority] = useState("Medium");
-  const [collector, setCollector] = useState(collectors[0].name);
-
+function CreateTask({
+  collectors,
+  onSave,
+}: {
+  collectors: DemoCollector[];
+  onSave: (task: Omit<DemoTask, "id">) => void;
+}) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const cleanTitle = title.trim();
-    if (!cleanTitle) return;
-    onCreate({ title: cleanTitle, location, priority, collector, status: "Assigned", due: "Nov 2" });
+    const data = new FormData(event.currentTarget);
+    const collector = String(data.get("collector") || "");
+    onSave({
+      title: String(data.get("title")).trim(),
+      location: String(data.get("location")).trim(),
+      zone: String(data.get("zone")),
+      collector,
+      priority: String(data.get("priority")),
+      waste: String(data.get("waste")),
+      status: collector ? "Assigned" : "Draft",
+      quantity: "",
+      reason: "",
+      history: ["Demo task created", ...(collector ? [`Assigned to ${collector}`] : [])],
+    });
   }
-
   return (
-    <div className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/55 p-4 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <form onSubmit={submit} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="create-demo-task-title">
-        <div className="flex items-start justify-between gap-4"><div><h2 id="create-demo-task-title" className="text-lg font-semibold text-slate-950">Create a demo task</h2><p className="mt-1 text-xs text-slate-500">This record exists only in your browser until refresh.</p></div><button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button></div>
-        <div className="mt-5 space-y-4">
-          <label className="block text-xs font-semibold text-slate-700">Task title<input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Beach litter cleanup" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" /></label>
-          <label className="block text-xs font-semibold text-slate-700">Location<input value={location} onChange={(event) => setLocation(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" /></label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block text-xs font-semibold text-slate-700">Priority<select value={priority} onChange={(event) => setPriority(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal outline-none">{["Low", "Medium", "High", "Urgent"].map((value) => <option key={value}>{value}</option>)}</select></label>
-            <label className="block text-xs font-semibold text-slate-700">Collector<select value={collector} onChange={(event) => setCollector(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal outline-none">{collectors.map((person) => <option key={person.name}>{person.name}</option>)}</select></label>
-          </div>
+    <>
+      <DialogHeader>
+        <DialogTitle>Create a cleanup task</DialogTitle>
+        <DialogDescription>Try a fictional assignment. Changes reset on refresh.</DialogDescription>
+      </DialogHeader>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Task title">
+          <input
+            name="title"
+            required
+            pattern=".*\S.*"
+            maxLength={120}
+            className={inputClass}
+            placeholder="e.g. Community park cleanup"
+          />
+        </Field>
+        <Field label="Location">
+          <input
+            name="location"
+            required
+            pattern=".*\S.*"
+            maxLength={180}
+            className={inputClass}
+            placeholder="e.g. Lakeside Park entrance"
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Zone">
+            <select name="zone" className={inputClass}>
+              {DEMO_ZONES.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Priority">
+            <select name="priority" className={inputClass} defaultValue="Medium">
+              {["Low", "Medium", "High", "Urgent"].map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+          </Field>
         </div>
-        <div className="mt-6 flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancel</button><button type="submit" disabled={!title.trim()} className="rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-45">Create demo task</button></div>
+        <Field label="Waste category">
+          <select name="waste" className={inputClass}>
+            {["Mixed waste", "Plastic", "Organic", "Construction debris"].map((item) => (
+              <option key={item}>{item}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Collector">
+          <select name="collector" className={inputClass}>
+            <option value="">Assign later</option>
+            {collectors.map((person) => (
+              <option key={person.name}>{person.name}</option>
+            ))}
+          </select>
+        </Field>
+        <Action submit>Create demo task</Action>
       </form>
+    </>
+  );
+}
+function CollectorForm({ onSave }: { onSave: (person: DemoCollector) => void }) {
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Add a demo collector</DialogTitle>
+        <DialogDescription>
+          Use a fictional name. No phone number or personal details are needed.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          onSave({ name: String(data.get("name")).trim(), zone: String(data.get("zone")) });
+        }}
+      >
+        <Field label="Fictional collector name">
+          <input name="name" required pattern=".*\S.*" maxLength={70} className={inputClass} />
+        </Field>
+        <Field label="Zone">
+          <select name="zone" className={inputClass}>
+            {DEMO_ZONES.map((item) => (
+              <option key={item}>{item}</option>
+            ))}
+          </select>
+        </Field>
+        <Action submit>Add demo collector</Action>
+      </form>
+    </>
+  );
+}
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="block space-y-2 text-sm font-medium text-slate-700">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/[0.02] sm:p-5">
+      <h3 className="mb-4 text-sm font-semibold text-slate-900">{title}</h3>
+      {children}
+    </section>
+  );
+}
+function Metric({ value, label }: { value: number | string; label: string }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+      <p className="text-sm text-slate-500">{label}</p>
+      <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">{value}</p>
     </div>
+  );
+}
+function Status({ value }: { value: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium",
+        value === "Approved"
+          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+          : value === "Rejected" || value === "Declined"
+            ? "border-rose-200 bg-rose-50 text-rose-800"
+            : value === "Awaiting review"
+              ? "border-violet-200 bg-violet-50 text-violet-800"
+              : "border-blue-200 bg-blue-50 text-blue-800",
+      )}
+    >
+      {value}
+    </span>
+  );
+}
+function Action({
+  onClick,
+  submit,
+  disabled,
+  secondary,
+  children,
+}: {
+  onClick?: () => void;
+  submit?: boolean;
+  disabled?: boolean;
+  secondary?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type={submit ? "submit" : "button"}
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+        secondary
+          ? "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          : "bg-blue-700 text-white hover:bg-blue-800",
+      )}
+    >
+      {children}
+    </button>
   );
 }

@@ -29,6 +29,9 @@ function AccessPendingScreen({
         <Link to="/" className="mt-3 inline-flex text-sm font-medium text-primary hover:underline">
           Return to the public site
         </Link>
+        <Link to="/demo" className="mt-3 block text-sm font-medium text-primary hover:underline">
+          Explore the sample dashboard while you wait
+        </Link>
       </div>
     </div>
   );

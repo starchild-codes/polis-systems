@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -271,10 +270,7 @@ export function CreateTaskSheet({
             <Field label="Internal notes">
               <Textarea value={values.internalNotes} onChange={(e) => set("internalNotes", e.target.value)} placeholder="Visible to operators only" />
             </Field>
-            <label className="flex items-center gap-2 text-sm text-foreground">
-              <Checkbox checked={values.hasReferencePhoto} onCheckedChange={(v: boolean) => set("hasReferencePhoto", !!v)} />
-              Reference photo attached (mock placeholder)
-            </label>
+            <p className="text-xs leading-5 text-muted-foreground">Collectors submit before-and-after photos through the WhatsApp proof workflow after accepting a task.</p>
           </section>
         </div>
 

@@ -28,7 +28,7 @@ export function LandingNavbar() {
   const navLinks = [
     { href: "/#about", label: "What we do" },
     { href: "/#how-it-works", label: "Workflow" },
-    { href: "/demo", label: "Dashboard preview" },
+    { href: "/demo", label: "Try the demo" },
     { href: "/#capabilities", label: "Capabilities" },
     { href: "/#impact", label: "Impact" },
   ];
@@ -46,7 +46,7 @@ export function LandingNavbar() {
         <Logo />
 
         {/* Desktop nav */}
-        <div className="hidden items-center gap-6 lg:flex">
+        <div className="hidden items-center gap-1 xl:flex">
           {navLinks.map((link) => (
             <a
               key={link.href}
@@ -77,7 +77,7 @@ export function LandingNavbar() {
         {/* Mobile toggle */}
         <button
           onClick={() => setMobileOpen(!mobileOpen)}
-          className="focus-ring rounded-lg p-2 text-navy-700 transition-colors hover:bg-primary hover:text-white focus-visible:bg-primary focus-visible:text-white md:hidden"
+          className="focus-ring rounded-lg p-2 text-navy-700 transition-colors hover:bg-primary hover:text-white focus-visible:bg-primary focus-visible:text-white xl:hidden"
           aria-label="Toggle menu"
           aria-expanded={mobileOpen}
           aria-controls="public-mobile-navigation"
@@ -94,7 +94,7 @@ export function LandingNavbar() {
 
       {/* Mobile menu */}
       {mobileOpen && (
-        <div id="public-mobile-navigation" className="space-y-2 border-b border-navy-100 bg-white px-4 py-4 shadow-surface animate-fade-in md:hidden">
+        <div id="public-mobile-navigation" className="space-y-2 border-b border-navy-100 bg-white px-4 py-4 shadow-surface animate-fade-in xl:hidden">
           {navLinks.map((link) => (
             <a
               key={link.href}

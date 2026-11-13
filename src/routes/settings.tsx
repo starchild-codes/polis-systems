@@ -1,115 +1,105 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Building2, LockKeyhole, MapPin, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { toast } from "sonner";
+import { useAuth } from "@/lib/auth";
+import { useZones } from "@/lib/zone-store";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
       { title: "Settings — Polis Systems" },
-      { name: "description", content: "Configure your organisation, zones, and notifications." },
+      {
+        name: "description",
+        content: "Your organization, operational zones, and workspace access.",
+      },
     ],
   }),
   component: SettingsPage,
 });
 
 function SettingsPage() {
+  const { organizationName, organizationRole, profile } = useAuth();
+  const zones = useZones();
   return (
     <>
       <PageHeader
-        title="Settings"
-        description="Organisation, zones, and notification preferences"
+        title="Workspace settings"
+        description="Your organization, operating zones, and access"
       />
-
-      <div className="settings-layout page-shell max-w-5xl animate-fade-up">
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(19rem,0.85fr)]">
-          <div className="settings-cluster surface-card overflow-hidden divide-y divide-border/80">
-            <Section title="Organisation" description="Displayed on reports and collector messages.">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Organisation name"><Input defaultValue="Florida Pilot Operations" /></Field>
-                <Field label="Region"><Input defaultValue="Florida" /></Field>
-                <Field label="Support email" className="sm:col-span-2"><Input defaultValue="operations@polissystems.example" type="email" /></Field>
+      <div className="page-shell max-w-5xl animate-fade-up">
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section className="surface-card p-5 sm:p-6">
+            <Building2 className="mb-4 h-5 w-5 text-primary" />
+            <h2 className="text-base font-semibold">Organization</h2>
+            <dl className="mt-5 space-y-4 text-sm">
+              <div>
+                <dt className="text-muted-foreground">Workspace name</dt>
+                <dd className="mt-1 font-medium">{organizationName || "Your organization"}</dd>
               </div>
-            </Section>
-
-            <Section title="Zones" description="Operational zones currently available to your teams.">
-              <div className="flex flex-wrap gap-2">
-                {["North", "South", "East", "West", "Central"].map((z) => (
-                  <span key={z} className="inline-flex items-center rounded-lg border border-primary/12 bg-primary/[0.04] px-2.5 py-1.5 text-xs font-medium text-primary">
-                    {z}
-                  </span>
-                ))}
+              <div>
+                <dt className="text-muted-foreground">Signed-in account</dt>
+                <dd className="mt-1 break-words font-medium">
+                  {profile?.full_name || profile?.email || "Organization member"}
+                </dd>
               </div>
-            </Section>
-          </div>
-
-          <div className="settings-cluster surface-card overflow-hidden">
-            <Section title="Notifications" description="Choose what triggers a notification.">
-              <ToggleRow label="New submissions" description="Notify when a collector submits proof-of-work." defaultChecked />
-              <ToggleRow label="Urgent tasks" description="Alert operators for urgent priority tasks." defaultChecked />
-              <ToggleRow label="Weekly digest" description="Every Monday morning summary." />
-            </Section>
-          </div>
+              <div>
+                <dt className="text-muted-foreground">Your workspace role</dt>
+                <dd className="mt-1 font-medium capitalize">{organizationRole || "Member"}</dd>
+              </div>
+            </dl>
+            <p className="mt-5 border-t border-border pt-4 text-sm leading-6 text-muted-foreground">
+              Organization details and access are managed by your administrator. Editing these
+              settings from this page is not available yet.
+            </p>
+          </section>
+          <section className="surface-card p-5 sm:p-6">
+            <MapPin className="mb-4 h-5 w-5 text-primary" />
+            <h2 className="text-base font-semibold">Operational zones</h2>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              Zones available to tasks and collectors in this workspace.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {zones.map((zone) => (
+                <span
+                  key={zone.id}
+                  className="rounded-lg border border-primary/15 bg-primary/5 px-3 py-2 text-sm font-medium text-primary"
+                >
+                  {zone.name}
+                </span>
+              ))}
+            </div>
+            {!zones.length && (
+              <p className="mt-4 text-sm text-muted-foreground">
+                No zones loaded. Check the Tasks or Collectors page for availability.
+              </p>
+            )}
+          </section>
         </div>
-
-        <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
-          <Button variant="outline">Cancel</Button>
-          <Button onClick={() => toast.success("Settings saved")}>Save changes</Button>
-        </div>
+        <section className="surface-card p-5 sm:p-6">
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <ShieldCheck className="h-5 w-5 text-primary" /> Access & communication
+          </h2>
+          <div className="mt-4 grid gap-5 text-sm leading-6 text-muted-foreground sm:grid-cols-2">
+            <p>
+              <strong className="text-foreground">Verified access.</strong> New accounts require
+              approval. Your workspace role controls access to operations, and organization records
+              stay scoped to your team.
+            </p>
+            <p>
+              <strong className="text-foreground">WhatsApp updates.</strong> Assignments are sent
+              explicitly from a task. Proof and review outcomes follow the configured field
+              workflow. Email digests and configurable notification schedules are not available yet.
+            </p>
+          </div>
+          <Link
+            to="/demo"
+            className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+          >
+            <LockKeyhole className="h-4 w-4" />
+            Explore the public demo
+          </Link>
+        </section>
       </div>
     </>
-  );
-}
-
-function Section({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="settings-section overflow-hidden">
-      <div className="px-5 pb-3 pt-5">
-        <p className="section-label mb-1">Configuration</p>
-        <h2 className="text-base font-semibold tracking-tight text-foreground">{title}</h2>
-        {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
-      </div>
-      <div className="space-y-4 px-5 pb-5">{children}</div>
-    </section>
-  );
-}
-
-function Field({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
-  return (
-    <div className={`grid gap-1.5 ${className ?? ""}`}>
-      <Label className="text-xs font-medium text-muted-foreground">{label}</Label>
-      {children}
-    </div>
-  );
-}
-
-function ToggleRow({
-  label,
-  description,
-  defaultChecked,
-}: {
-  label: string;
-  description: string;
-  defaultChecked?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-t border-border pt-3 first:border-t-0 first:pt-0">
-      <div className="min-w-0">
-        <div className="text-sm font-medium text-foreground">{label}</div>
-        <div className="text-xs text-muted-foreground">{description}</div>
-      </div>
-      <Switch defaultChecked={defaultChecked} />
-    </div>
   );
 }

@@ -31,11 +31,11 @@ export const Route = createFileRoute("/")({
 
 const capabilities = [
   { icon: <ClipboardCheck className="h-5 w-5" />, title: "Task management", text: "Create, prioritize, assign, and track cleanup work from one operational workspace." },
-  { icon: <Users className="h-5 w-5" />, title: "Collector management", text: "Maintain collector records, zones, availability, and assignment history." },
+  { icon: <Users className="h-5 w-5" />, title: "Collector management", text: "Maintain collector records, assign zones, and see who is responsible for each task." },
   { icon: <FileCheck2 className="h-5 w-5" />, title: "Proof review", text: "Review submitted evidence and maintain a clear approval or rejection trail." },
   { icon: <BarChart3 className="h-5 w-5" />, title: "Operational reporting", text: "Understand task status, collector activity, waste records, and exportable results." },
   { icon: <KeyRound className="h-5 w-5" />, title: "Role-based access", text: "Keep operational tools available only to approved administrators and operators." },
-  { icon: <MessageCircle className="h-5 w-5" />, title: "WhatsApp-first workflow", text: "Designed for future assignment delivery and proof collection through WhatsApp.", upcoming: true },
+  { icon: <MessageCircle className="h-5 w-5" />, title: "WhatsApp field workflow", text: "Send assignments, receive ACCEPT or DECLINE replies, collect photo proof and waste details, and send review outcomes through a configured WhatsApp sender." },
 ];
 
 function LandingPage() {
@@ -58,9 +58,10 @@ function LandingPage() {
         <section id="about" className="mx-auto max-w-7xl px-4 py-20 md:px-6 lg:px-8 lg:py-24">
           <SectionIntro
             eyebrow="What Polis Systems does"
-            title="A practical operating layer for cleaner neighborhoods."
-            description="Coordinate cleaner neighborhoods, one verified task at a time. Polis Systems connects field collectors and operators through one clear workflow for assigning, documenting, verifying, and reporting cleanup work."
+            title="Cleanup work needs more than a message thread."
+            description="For cleanup teams, assignments, collector updates, and completion photos can get scattered across chats. Polis gives operators one place to assign work, collect before-and-after evidence, review results, and download reports—while collectors respond through WhatsApp."
           />
+          <div className="mt-6 flex flex-wrap items-center gap-4"><Link to="/demo" className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-dark">Try the interactive demo <ArrowRight className="h-4 w-4" /></Link><p className="text-sm text-navy-600">No account required. All demo records are fictional.</p></div>
           <div className="landing-section-reveal mt-10 grid items-stretch gap-5 lg:grid-cols-[18rem_1fr]">
             <figure className="surface-card overflow-hidden">
               <img loading="lazy" className="aspect-video w-full object-cover" src="/collector-fieldwork.svg" alt="Collector working alongside gathered recyclable materials" />
@@ -84,9 +85,9 @@ function LandingPage() {
             />
             <ol className="landing-section-reveal mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <WorkflowStep number="01" icon={<ClipboardCheck className="h-4 w-4" />} title="Create and assign" text="Managers define the work, location, priority, and responsible collector." />
-              <WorkflowStep number="02" icon={<Send className="h-4 w-4" />} title="Deliver clearly" text="The intended WhatsApp-first workflow will bring assignments to collectors." upcoming />
+              <WorkflowStep number="02" icon={<Send className="h-4 w-4" />} title="Send and accept" text="Operators send the assignment through WhatsApp. Collectors reply ACCEPT or DECLINE." />
               <WorkflowStep number="03" icon={<MessageCircle className="h-4 w-4" />} title="Submit proof" text="Collectors post before and after images that document the completed collection work." />
-              <WorkflowStep number="04" icon={<FileCheck2 className="h-4 w-4" />} title="Review the work" text="Managers approve valid proof or return it with a clear reason." />
+              <WorkflowStep number="04" icon={<FileCheck2 className="h-4 w-4" />} title="Review the work" text="Operators approve valid proof or reject it with a reason. The decision stays in the task history." />
               <WorkflowStep number="05" icon={<BarChart3 className="h-4 w-4" />} title="Make it visible" text="Reports turn operational records into a shared view of progress." />
             </ol>
             <div className="landing-section-reveal mt-8 grid overflow-hidden rounded-2xl border border-navy-100 bg-white shadow-surface md:grid-cols-[1fr_0.9fr]">
@@ -113,7 +114,7 @@ function LandingPage() {
           <SectionIntro
             eyebrow="Core capabilities"
             title="The essentials for accountable field operations."
-            description="Focused tools for the work Polis Systems supports today, with upcoming channels labeled clearly."
+            description="A connected workflow for organization operators and field collectors. Live WhatsApp delivery requires a configured sender and approved templates where required."
           />
           <div className="landing-section-reveal mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {capabilities.map((capability) => <Capability key={capability.title} {...capability} />)}
@@ -150,7 +151,7 @@ function LandingPage() {
             <div>
               <div className="icon-tile h-11 w-11"><MapPin className="h-5 w-5" /></div>
               <h2 className="mt-5 text-3xl font-semibold leading-tight tracking-tight text-navy-950 sm:text-4xl">Operational visibility that supports real-world impact.</h2>
-              <p className="mt-5 leading-7 text-navy-600">Track work across zones, recognize collector participation, and make better decisions with verified cleanup records.</p>
+              <p className="mt-5 leading-7 text-navy-600">Track work across zones, see collector participation, and make decisions from reviewed cleanup records. Public images illustrate the workflow; demo totals describe fictional sample records, not measured Polis impact.</p>
               <ul className="mt-6 space-y-3 text-sm text-navy-700">
                 <Benefit>Clear responsibility for every task</Benefit>
                 <Benefit>Consistent proof and review records</Benefit>
@@ -167,7 +168,7 @@ function LandingPage() {
             <div className="relative mx-auto max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-200">Polis Systems</p>
               <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Cleaner Cities. Better Work.</h2>
-              <p className="mt-4 leading-7 text-white/70">Build a clearer, more accountable workflow for the people coordinating cleanup work and the collectors delivering it.</p>
+              <p className="mt-4 leading-7 text-white/70">Explore the workflow in the public demo, or request an organization account. New accounts stay pending until verified and approved by Polis.</p>
               <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
                 <Link to="/signup" className="focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-primary-dark">
                   Sign up <ArrowRight className="h-4 w-4" />

@@ -31,6 +31,7 @@ import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { sendWhatsAppTaskAssignment } from "@/lib/whatsapp-assignment";
 import { getUserFacingError } from "@/lib/safe-display";
+import { useSubmissionStore } from "@/lib/submission-store";
 
 export const Route = createFileRoute("/tasks")({
   validateSearch: (search: Record<string, unknown>): { query?: string } => ({
@@ -85,6 +86,7 @@ function TasksPage() {
   const [whatsappSendingTaskId, setWhatsappSendingTaskId] = useState<string | null>(null);
 
   const collectors = useCollectorStore();
+  const submissions = useSubmissionStore();
   const collectorNames = useMemo(() => Array.from(new Set(collectors.map((c) => c.name))), [collectors]);
   const assignableCollectorNames = useMemo(() => computeAssignableCollectors(collectors).map((c) => c.name), [collectors]);
 
@@ -201,10 +203,16 @@ function TasksPage() {
       }
       if (action === "resubmit") {
         await taskStoreActions.requestResubmission(selectedTask.id);
-        toast.success("Resubmission requested", { description: `${selectedTask.assignee ?? "The collector"} will be notified.` });
+        toast.success("Resubmission request recorded", { description: "The request was added to the task history. Contact the collector to arrange the next submission." });
       }
       if (action === "export") {
-        toast.success("Record exported", { description: "A summary export would be generated here in production." });
+        const { downloadOperationsPdf } = await import("@/lib/report-pdf");
+        const currentTask = tasks.find((task) => task.id === selectedTask.id) ?? selectedTask;
+        downloadOperationsPdf({ tasks: [currentTask], collectors, submissions, filters: {
+          dateRange: { from: null, to: null }, zone: "all", collector: "all",
+          status: "all", hotspotType: "all", wasteType: "all",
+        } });
+        toast.success("Task report downloaded");
       }
     } catch (err) {
       toast.error("Action failed", { description: getUserFacingError(err, "The task action could not be completed. Please try again.") });
