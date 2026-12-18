@@ -1,0 +1,2 @@
+# Tests run in CI/local verification, not as public serverless endpoints.
+api/**/*.test.ts
