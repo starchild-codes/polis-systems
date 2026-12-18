@@ -123,6 +123,24 @@ describe("Twilio WhatsApp webhook", () => {
     assert.equal(response.status, 403);
   });
 
+  it("reports only boolean configuration checks for rejected requests", async () => {
+    const logs: unknown[] = [];
+    const response = await handleWhatsAppWebhook(createRequest(), {
+      authToken: AUTH_TOKEN,
+      expectedAccount: "expected-account",
+      expectedSender: "whatsapp:+15005550006",
+      store: createStore(),
+      validateSignature: () => false,
+      log: (entry) => logs.push(entry),
+    });
+    assert.equal(response.status, 403);
+    assert.equal(response.body, "Forbidden");
+    assert.deepEqual(logs, [{
+      status: "rejected", errorCode: "invalid_signature",
+      signatureValid: false, accountMatched: false, senderMatched: true,
+    }]);
+  });
+
   it("recognizes a collector and reports that no task is awaiting a response", async () => {
     const lookup = tracked(async (_phone: string) => [
       { id: "collector-1", organizationId: "organization-1" },
