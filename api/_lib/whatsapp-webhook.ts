@@ -96,6 +96,9 @@ export interface SafeWebhookLog {
   status: string;
   collectorMatched?: boolean;
   errorCode?: string;
+  signatureValid?: boolean;
+  accountMatched?: boolean;
+  senderMatched?: boolean;
 }
 
 export interface WebhookRequest {
@@ -353,9 +356,11 @@ export async function handleWhatsAppWebhook(
     signatureIsValid = false;
   }
 
-  if (!signatureIsValid || (dependencies.expectedAccount && parameters.AccountSid !== dependencies.expectedAccount)
-      || (dependencies.expectedSender && (parameters.To !== dependencies.expectedSender || !parameters.From?.startsWith("whatsapp:")))) {
-    log({ status: "rejected", errorCode: "invalid_signature" });
+  const accountMatched = !dependencies.expectedAccount || parameters.AccountSid === dependencies.expectedAccount;
+  const senderMatched = !dependencies.expectedSender || (parameters.To === dependencies.expectedSender && Boolean(parameters.From?.startsWith("whatsapp:")));
+  if (!signatureIsValid || !accountMatched || !senderMatched) {
+    // Booleans distinguish configuration errors without logging credentials or message data.
+    log({ status: "rejected", errorCode: "invalid_signature", signatureValid: signatureIsValid, accountMatched, senderMatched });
     return { status: 403, headers: TEXT_HEADERS, body: "Forbidden" };
   }
 
