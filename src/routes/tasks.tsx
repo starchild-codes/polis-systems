@@ -159,7 +159,7 @@ function TasksPage() {
     }
   }
 
-  async function handleDrawerAction(action: "edit" | "assign" | "reassign" | "whatsapp" | "cancel" | "delete" | "resubmit" | "export", collector?: string) {
+  async function handleDrawerAction(action: "edit" | "assign" | "reassign" | "whatsapp" | "sms" | "cancel" | "delete" | "resubmit" | "export", collector?: string) {
     if (!selectedTask) return;
     if (action === "edit") {
       setEditingTask(selectedTask);
@@ -181,15 +181,15 @@ function TasksPage() {
         await taskStoreActions.reassignCollector(selectedTask.id, collector);
         toast.success("Collector reassigned", { description: `${selectedTask.title} is now with ${collector}.` });
       }
-      if (action === "whatsapp") {
+      if (action === "whatsapp" || action === "sms") {
         if (whatsappSendingTaskId) return;
         setWhatsappSendingTaskId(selectedTask.id);
         try {
-          const result = await sendWhatsAppTaskAssignment(selectedTask.id);
+          const result = await sendWhatsAppTaskAssignment(selectedTask.id, action);
           if (result.duplicate) {
-            toast("Assignment already sent", { description: "The active WhatsApp assignment was not sent twice." });
+            toast("Assignment already sent", { description: "The active assignment was not sent twice." });
           } else {
-            toast.success("WhatsApp assignment sent", { description: `${selectedTask.assignee ?? "The collector"} can reply ACCEPT or DECLINE.` });
+            toast.success(action === "sms" ? "SMS accepted for sending" : "WhatsApp assignment sent", { description: `${selectedTask.assignee ?? "The collector"} can reply ACCEPT or DECLINE.` });
           }
           await taskStoreActions.refresh();
         } finally {

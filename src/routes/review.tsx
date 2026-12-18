@@ -167,14 +167,14 @@ function ReviewPage() {
     if (!selected || !user) return;
     setActionLoading(true);
     try {
-      const outcome = await approveSubmission(selected.id);
+      const outcome = await approveSubmission(selected.id, selected.messagingChannel);
       setDeliveryFeedback({ submissionId: selected.id, ...outcome.notification });
       await loadSubmissions();
       if (outcome.notification.status === "sent") {
         toast.success("Submission approved", { description: outcome.notification.message });
         closeDrawer(false);
       } else {
-        toast.warning("Submission approved; WhatsApp needs attention", {
+        toast.warning("Submission approved; notification needs attention", {
           description: outcome.notification.message,
         });
       }
@@ -192,14 +192,14 @@ function ReviewPage() {
     if (!selected || !user) return;
     setActionLoading(true);
     try {
-      const outcome = await rejectSubmission(selected.id, reason);
+      const outcome = await rejectSubmission(selected.id, reason, selected.messagingChannel);
       setDeliveryFeedback({ submissionId: selected.id, ...outcome.notification });
       await loadSubmissions();
       if (outcome.notification.status === "sent") {
         toast.success("Submission rejected", { description: outcome.notification.message });
         closeDrawer(false);
       } else {
-        toast.warning("Submission rejected; WhatsApp needs attention", {
+        toast.warning("Submission rejected; notification needs attention", {
           description: outcome.notification.message,
         });
       }
@@ -217,16 +217,16 @@ function ReviewPage() {
     if (!deliveryFeedback?.retryable) return;
     setActionLoading(true);
     try {
-      const outcome = await retryWhatsAppReviewNotification(deliveryFeedback.notificationId);
+      const outcome = await retryWhatsAppReviewNotification(deliveryFeedback.notificationId, deliveryFeedback.channel);
       setDeliveryFeedback({ submissionId: deliveryFeedback.submissionId, ...outcome.notification });
       if (outcome.notification.status === "sent") {
-        toast.success("WhatsApp update sent", { description: outcome.notification.message });
+        toast.success("Update accepted for sending", { description: outcome.notification.message });
       } else {
-        toast.warning("WhatsApp update not sent", { description: outcome.notification.message });
+        toast.warning("Update not sent", { description: outcome.notification.message });
       }
     } catch (err) {
-      toast.error("Could not retry WhatsApp", {
-        description: getUserFacingError(err, "The WhatsApp update could not be retried. Please try again."),
+      toast.error("Could not retry notification", {
+        description: getUserFacingError(err, "The update could not be retried. Please try again."),
       });
     } finally {
       setActionLoading(false);
@@ -273,7 +273,7 @@ function ReviewPage() {
     if (hasActiveFilters && filtered.length === 0) {
       return { title: "No submissions match your filters", description: "Try adjusting search or zone filters.", showClear: true };
     }
-    if (tab === "pending") return { title: "No submissions waiting for review", description: "Collector proof submissions will appear here after the WhatsApp integration is connected." };
+    if (tab === "pending") return { title: "No submissions waiting for review", description: "Collector reports will appear here when submitted." };
     if (tab === "approved") return { title: "No approved submissions yet", description: "Approved submissions will appear here once you review pending proof of work." };
     if (tab === "rejected") return { title: "No rejected submissions", description: "Returned submissions will appear here if proof of work needs revision." };
     return { title: "No submissions found", description: "Submissions will appear here once collectors submit proof of work." };
@@ -389,7 +389,7 @@ function ReviewPage() {
                   >
                     <TableCell>
                       <div className="flex min-w-[12rem] items-center gap-2 text-sm font-semibold text-foreground">
-                        <span className="truncate">{s.task?.title ?? "Unknown task"}</span> {isTestSubmission(s) && <Badge variant="muted"><FlaskConical className="h-3 w-3" /> Test</Badge>}
+                        <span className="truncate">{s.task?.title ?? "Unknown task"}</span> {s.messagingChannel === "sms" && <Badge variant="muted">SMS — no photo evidence</Badge>} {isTestSubmission(s) && <Badge variant="muted"><FlaskConical className="h-3 w-3" /> Test</Badge>}
                       </div>
                       <div className="mt-0.5 max-w-[16rem] truncate text-xs text-muted-foreground">
                         {s.task?.address ?? "—"}
@@ -606,7 +606,8 @@ function SubmissionDetailDrawer({
 
   if (!submission) return null;
 
-  const isPending = submission.reviewStatus === "pending";
+  const isSms = submission.messagingChannel === "sms";
+  const isPending = submission.reviewStatus === "pending" && (!isSms || canManageTestData);
   const isTest = isTestSubmission(submission);
   const task = submission.task;
   const collector = submission.collector;
@@ -677,6 +678,11 @@ function SubmissionDetailDrawer({
           <section>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Submission Evidence</h3>
             <div className="surface-card space-y-3 p-4">
+              {submission.messagingChannel === "sms" && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  SMS — no photo evidence. Review the collector’s text report; approval does not verify before/after imagery.
+                </p>
+              )}
               <DetailRow icon={<Weight className="h-3.5 w-3.5" />} label="Waste type" value={submission.wasteType ?? "—"} />
               <DetailRow label="Quantity" value={formatSubmissionQuantity(submission.quantityEstimate)} />
               {submission.submittedLatitude != null && submission.submittedLongitude != null && (
@@ -745,7 +751,7 @@ function SubmissionDetailDrawer({
           {deliveryFeedback && (
             <section aria-live="polite">
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                WhatsApp Update
+                {isSms ? "SMS" : "WhatsApp"} Update
               </h3>
               <div className={`rounded-xl border p-4 ${
                 deliveryFeedback.status === "sent"
@@ -757,10 +763,10 @@ function SubmissionDetailDrawer({
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-foreground">
                       {deliveryFeedback.status === "sent"
-                        ? "Review saved and WhatsApp sent"
+                        ? "Review saved; notification accepted"
                         : deliveryFeedback.status === "sending"
-                          ? "Sending WhatsApp update..."
-                          : "Review saved, but WhatsApp delivery failed"}
+                          ? "Notification confirmation pending"
+                          : "Review saved; notification needs attention"}
                     </p>
                     <p className="mt-1 text-xs leading-5 text-muted-foreground">
                       {getSafeDisplayText(deliveryFeedback.message, "The review was saved. Notification details are unavailable.")}
@@ -774,7 +780,7 @@ function SubmissionDetailDrawer({
                         disabled={actionLoading}
                       >
                         <RefreshCw className={`h-3.5 w-3.5 ${actionLoading ? "animate-spin" : ""}`} />
-                        Retry WhatsApp notification
+                        Retry notification
                       </Button>
                     )}
                   </div>
@@ -831,7 +837,7 @@ function SubmissionDetailDrawer({
                   onClick={submitReject}
                   disabled={actionLoading || !rejectReason.trim()}
                 >
-                  {actionLoading ? "Saving review and sending WhatsApp update..." : "Confirm rejection"}
+                  {actionLoading ? "Saving review..." : "Confirm rejection"}
                 </Button>
               </>
             ) : (
@@ -848,7 +854,7 @@ function SubmissionDetailDrawer({
                   onClick={onApprove}
                   disabled={actionLoading}
                 >
-                  {actionLoading ? "Saving review and sending WhatsApp update..." : "Approve submission"}
+                  {actionLoading ? "Saving review..." : "Approve submission"}
                 </Button>
               </>
             ))}

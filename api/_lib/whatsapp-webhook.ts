@@ -112,6 +112,8 @@ export interface WebhookResponse {
 }
 
 export interface WhatsAppWebhookDependencies {
+  expectedAccount?: string;
+  expectedSender?: string;
   authToken: string;
   store: WhatsAppWebhookStore;
   validateSignature: (
@@ -351,7 +353,8 @@ export async function handleWhatsAppWebhook(
     signatureIsValid = false;
   }
 
-  if (!signatureIsValid) {
+  if (!signatureIsValid || (dependencies.expectedAccount && parameters.AccountSid !== dependencies.expectedAccount)
+      || (dependencies.expectedSender && (parameters.To !== dependencies.expectedSender || !parameters.From?.startsWith("whatsapp:")))) {
     log({ status: "rejected", errorCode: "invalid_signature" });
     return { status: 403, headers: TEXT_HEADERS, body: "Forbidden" };
   }

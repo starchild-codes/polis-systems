@@ -21,6 +21,7 @@ export interface ReviewNotificationMembership {
   isActive: boolean;
 }
 export interface ReviewSubmissionRecord {
+  messagingChannel?: "sms" | "whatsapp" | null;
   id: string;
   organizationId: string;
   reviewStatus: "pending" | "approved" | "rejected";
@@ -441,6 +442,10 @@ export async function handleReviewDecision(
     const submission = await dependencies.store.getSubmission(parsed.submissionId);
     if (!submission || submission.organizationId !== organizationId) {
       return jsonResponse(404, { code: "submission_not_found", error: "Submission not found." });
+    }
+
+    if (submission.messagingChannel === "sms") {
+      return jsonResponse(409, { error: "SMS submissions must use the SMS review workflow." });
     }
 
     const reviewed = await dependencies.store.reviewSubmission({

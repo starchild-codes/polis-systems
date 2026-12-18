@@ -68,6 +68,8 @@ export default async function handler(
       {
         authToken: config.twilioAuthToken,
         store,
+        expectedAccount: config.twilioAccountSid,
+        expectedSender: config.twilioWhatsAppFrom,
         proofMediaService,
         validateSignature: twilio.validateRequest,
         log: writeSafeLog,

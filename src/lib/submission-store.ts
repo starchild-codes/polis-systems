@@ -22,6 +22,7 @@ import { getUserFacingError } from "@/lib/safe-display";
 export type ReviewStatus = "pending" | "approved" | "rejected";
 
 export interface Submission {
+  messagingChannel?: "sms" | "whatsapp" | null;
   id: string;
   taskId: string;
   collectorId: string;
@@ -89,6 +90,7 @@ function previousTaskStatusFromTestSubmission(submission: Pick<Submission, "coll
 // ─── Fetch ──────────────────────────────────────────────────────────────────
 
 interface SubmissionRow {
+  messaging_channel?: "sms" | "whatsapp" | null;
   id: string;
   task_id: string;
   collector_id: string;
@@ -229,6 +231,7 @@ export async function fetchSubmissions(): Promise<SubmissionWithRelations[]> {
 
   // Map submissions with relations
   return submissionRows.map((row) => ({
+    messagingChannel: row.messaging_channel ?? null,
     id: row.id,
     taskId: row.task_id,
     collectorId: row.collector_id,

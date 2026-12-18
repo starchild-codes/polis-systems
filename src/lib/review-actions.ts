@@ -4,6 +4,7 @@ import { getUserFacingError } from "@/lib/safe-display";
 export const REJECTION_REASON_MAX_LENGTH = 500;
 
 export interface ReviewNotificationDelivery {
+  channel?: "sms" | "whatsapp";
   notificationId: string;
   status: "pending" | "sending" | "sent" | "failed";
   retryable: boolean;
@@ -47,20 +48,21 @@ async function postReviewAction(
   return payload as ReviewDecisionOutcome;
 }
 
-export function approveSubmission(submissionId: string): Promise<ReviewDecisionOutcome> {
-  return postReviewAction("/api/review/decision", { submissionId, decision: "approved" });
+export function approveSubmission(submissionId: string, channel?: string | null): Promise<ReviewDecisionOutcome> {
+  return postReviewAction(channel === "sms" ? "/api/review/sms-decision" : "/api/review/decision", { submissionId, decision: "approved" });
 }
 
 export function rejectSubmission(
   submissionId: string,
   rejectionReason: string,
+  channel?: string | null,
 ): Promise<ReviewDecisionOutcome> {
   const reason = rejectionReason.trim();
   if (!reason) throw new Error("A rejection reason is required.");
   if (reason.length > REJECTION_REASON_MAX_LENGTH) {
     throw new Error(`Rejection reason must be ${REJECTION_REASON_MAX_LENGTH} characters or fewer.`);
   }
-  return postReviewAction("/api/review/decision", {
+  return postReviewAction(channel === "sms" ? "/api/review/sms-decision" : "/api/review/decision", {
     submissionId,
     decision: "rejected",
     rejectionReason: reason,
@@ -69,6 +71,7 @@ export function rejectSubmission(
 
 export function retryWhatsAppReviewNotification(
   notificationId: string,
+  channel?: string,
 ): Promise<ReviewDecisionOutcome> {
-  return postReviewAction("/api/review/retry-whatsapp-notification", { notificationId });
+  return postReviewAction(channel === "sms" ? "/api/review/retry-sms-notification" : "/api/review/retry-whatsapp-notification", { notificationId });
 }

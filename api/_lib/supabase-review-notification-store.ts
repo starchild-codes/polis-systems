@@ -113,7 +113,7 @@ export class SupabaseReviewNotificationStore implements ReviewNotificationStore 
   async getSubmission(submissionId: string): Promise<ReviewSubmissionRecord | null> {
     const { data, error } = await this.supabase
       .from("submissions")
-      .select("id, organization_id, review_status")
+      .select("*")
       .eq("id", submissionId)
       .maybeSingle();
     if (error) throw new Error("submission_lookup_failed");
@@ -122,6 +122,7 @@ export class SupabaseReviewNotificationStore implements ReviewNotificationStore 
           id: data.id as string,
           organizationId: data.organization_id as string,
           reviewStatus: data.review_status as ReviewSubmissionRecord["reviewStatus"],
+          messagingChannel: data.messaging_channel as ReviewSubmissionRecord["messagingChannel"],
         }
       : null;
   }
@@ -221,7 +222,9 @@ export class TwilioReviewNotificationSender implements ReviewNotificationSender 
   }
 
   async send(message: ReviewNotificationMessage): Promise<{ messageSid: string }> {
-    const base = { from: this.config.twilioWhatsAppFrom, to: message.to };
+    const base = { from: this.config.twilioWhatsAppFrom, to: message.to,
+      ...(this.config.statusCallbackUrl ? { statusCallback: this.config.statusCallbackUrl } : {}),
+    };
     if (message.contentSid && message.requiredTemplateVariables?.length) {
       let template: TwilioContentTemplate;
       try {

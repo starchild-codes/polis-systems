@@ -23,7 +23,7 @@ import {
 import { useTaskEvents } from "@/lib/task-store";
 import { getDisplayActorName, getSafeDisplayText } from "@/lib/safe-display";
 
-type DrawerAction = "edit" | "assign" | "reassign" | "whatsapp" | "cancel" | "delete" | "resubmit" | "export";
+type DrawerAction = "edit" | "assign" | "reassign" | "whatsapp" | "sms" | "cancel" | "delete" | "resubmit" | "export";
 
 export function TaskDetailDrawer({
   task,
@@ -283,6 +283,13 @@ function renderActions(
         </Button>
       )}
       {task.status === "rejected" && <Button variant="outline" size="sm" onClick={() => onAction("resubmit")}>Request resubmission</Button>}
+      {task.status === "assigned" && (
+        <Button variant="outline" size="sm" disabled={!canSendWhatsApp || whatsappSending}
+          title="Text-only workflow. Requires an enabled SMS sender and collector consent."
+          onClick={() => onAction("sms")}>
+          Send SMS Assignment
+        </Button>
+      )}
       <div className="ml-auto flex gap-2">
         <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setCancelOpen(true)}>Cancel task</Button>
         {canDelete && <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => onAction("delete")}><Trash2 className="h-3.5 w-3.5" /> Delete</Button>}

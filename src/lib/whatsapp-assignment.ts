@@ -8,7 +8,7 @@ interface AssignmentApiResponse {
   error?: string;
 }
 
-export async function sendWhatsAppTaskAssignment(taskId: string): Promise<{
+export async function sendWhatsAppTaskAssignment(taskId: string, channel: "whatsapp" | "sms" = "whatsapp"): Promise<{
   sent: boolean;
   duplicate: boolean;
   message: string;
@@ -18,7 +18,7 @@ export async function sendWhatsAppTaskAssignment(taskId: string): Promise<{
     throw new Error("Your session has expired. Log in again and retry.");
   }
 
-  const response = await fetch("/api/twilio/assign-task", {
+  const response = await fetch(channel === "sms" ? "/api/twilio/assign-sms-task" : "/api/twilio/assign-task", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${data.session.access_token}`,
@@ -28,7 +28,7 @@ export async function sendWhatsAppTaskAssignment(taskId: string): Promise<{
   });
   const payload = await response.json().catch(() => ({})) as AssignmentApiResponse;
   if (!response.ok) {
-    throw new Error(getUserFacingError(payload.error, "The WhatsApp assignment could not be sent."));
+    throw new Error(getUserFacingError(payload.error, "The assignment could not be sent."));
   }
 
   return {

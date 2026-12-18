@@ -17,6 +17,7 @@ import { DEFAULT_WHATSAPP_MEDIA_MAX_BYTES } from "./whatsapp-proof-media.js";
 const DUPLICATE_KEY_CODE = "23505";
 
 export interface WhatsAppServerConfig {
+  statusCallbackUrl?: string;
   twilioAccountSid: string;
   twilioAuthToken: string;
   twilioWhatsAppFrom: string;
@@ -49,6 +50,7 @@ export function loadWhatsAppServerConfig(
     : DEFAULT_WHATSAPP_MEDIA_MAX_BYTES;
 
   return {
+    statusCallbackUrl: environment.TWILIO_WHATSAPP_STATUS_CALLBACK_URL || undefined,
     ...(required as Omit<
       WhatsAppServerConfig,
       | "twilioTaskAssignmentContentSid"

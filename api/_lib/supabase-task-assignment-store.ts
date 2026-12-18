@@ -206,6 +206,7 @@ export class TwilioTaskAssignmentSender implements TaskAssignmentSender {
     const base = {
       from: this.config.twilioWhatsAppFrom,
       to: message.to,
+      ...(this.config.statusCallbackUrl ? { statusCallback: this.config.statusCallbackUrl } : {}),
     };
     try {
       if (message.deliveryMode === "template") {
