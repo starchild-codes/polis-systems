@@ -240,6 +240,11 @@ export class TwilioTaskAssignmentSender implements TaskAssignmentSender {
     } catch (error) {
       if (error instanceof AssignmentDeliveryError) throw error;
       const twilioCode = Number((error as { code?: unknown } | null)?.code);
+      const httpStatus = Number((error as { status?: unknown } | null)?.status);
+      console.warn("twilio_whatsapp_send_failure", {
+        code: Number.isSafeInteger(twilioCode) && twilioCode > 0 && twilioCode < 100000 ? twilioCode : null,
+        status: Number.isSafeInteger(httpStatus) && httpStatus >= 400 && httpStatus <= 599 ? httpStatus : null,
+      });
       if (twilioCode === 63016) {
         throw new AssignmentDeliveryError("assignment_template_required");
       }
