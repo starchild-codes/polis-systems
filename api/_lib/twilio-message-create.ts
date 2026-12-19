@@ -28,6 +28,11 @@ export async function createTwilioWhatsAppMessage(config: WhatsAppServerConfig,
   );
   const result = await response.json() as { sid?: string; code?: number };
   if (!response.ok || !result.sid) {
+    console.warn("twilio_whatsapp_request_shape", {
+      fields: [...form.keys()].sort(),
+      code: Number.isSafeInteger(result.code) ? result.code : null,
+      status: response.status,
+    });
     throw Object.assign(new Error("twilio_message_create_failed"), { code: result.code, status: response.status });
   }
   return { sid: result.sid };
