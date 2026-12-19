@@ -1,7 +1,8 @@
 import type { IncomingHttpHeaders } from "node:http";
+import { parseFormBody } from "../_lib/whatsapp-webhook.js";
 import { handleMessageStatus } from "../_lib/message-status.js";
 import { loadSmsConfig, smsDatabase } from "../_lib/sms-config.js";
-import { loadWhatsAppServerConfig, createWebhookSupabaseClient } from "../_lib/supabase-webhook-store.js";
+import { whatsappConfigForAccount, createWebhookSupabaseClient } from "../_lib/supabase-webhook-store.js";
 interface Request { method?: string; url?: string; headers: IncomingHttpHeaders; body?: unknown }
 interface Response { status(code: number): this; setHeader(name: string, value: string): this; send(body: string): this }
 export default async function handler(request: Request, response: Response) {
@@ -11,7 +12,8 @@ export default async function handler(request: Request, response: Response) {
     const channel = new URL(request.url || "", "https://www.poliss.app").searchParams.get("channel");
     if (channel !== "sms" && channel !== "whatsapp") { response.status(400).send("Invalid channel"); return; }
     const sms = channel === "sms" ? loadSmsConfig() : null;
-    const wa = channel === "whatsapp" ? loadWhatsAppServerConfig() : null;
+    const wa = channel === "whatsapp" ? whatsappConfigForAccount(parseFormBody(request.body)?.AccountSid) : null;
+    if (channel === "whatsapp" && !wa) { response.status(403).send("Forbidden"); return; }
     const db = sms ? smsDatabase(sms) : createWebhookSupabaseClient(wa!);
     const result = await handleMessageStatus({ method: request.method, url: request.url, headers: request.headers, body: request.body }, {
       channel, accountSid: sms?.accountSid || wa!.twilioAccountSid,
