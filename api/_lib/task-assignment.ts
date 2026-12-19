@@ -90,6 +90,8 @@ export interface SafeAssignmentLog {
   status: string;
   taskId?: string;
   errorCode?: string;
+  stage?: string;
+  providerCode?: number;
 }
 
 export interface AssignmentRequest {
@@ -260,6 +262,7 @@ export async function handleTaskAssignment(
   if (!taskId) return jsonResponse(400, { error: "A valid task is required." });
 
   let preparedSessionId: string | null = null;
+  let stage = "authorization";
   let twilioAcceptedMessage = false;
   try {
     const user = await dependencies.store.authenticate(accessToken);
@@ -309,6 +312,7 @@ export async function handleTaskAssignment(
     }
 
     const now = dependencies.now?.() || new Date();
+    stage = "inbound_window";
     const lastInboundAt = await dependencies.store.getLastInboundAt(
       collector.id,
       task.organizationId,
@@ -319,6 +323,7 @@ export async function handleTaskAssignment(
       return deliveryFailureResponse("assignment_template_required");
     }
     const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
+    stage = "prepare";
     const preparation = await dependencies.store.prepareAssignment({
       taskId,
       collectorId: collector.id,
@@ -345,7 +350,9 @@ export async function handleTaskAssignment(
     }
     preparedSessionId = preparation.sessionId;
 
+    stage = "compose";
     const message = createTaskAssignmentMessage(task);
+    stage = "send";
     const sent = await dependencies.sender.send({
       to: `whatsapp:${phoneE164}`,
       body: message.body,
@@ -355,6 +362,7 @@ export async function handleTaskAssignment(
     if (!sent.messageSid) throw new Error("missing_twilio_message_sid");
     twilioAcceptedMessage = true;
 
+    stage = "finalize";
     const completed = await dependencies.store.completeAssignment({
       sessionId: preparation.sessionId,
       outboundMessageSid: sent.messageSid,
@@ -375,7 +383,9 @@ export async function handleTaskAssignment(
     const errorCode = error instanceof AssignmentDeliveryError
       ? error.safeCode
       : "assignment_send_failed";
-    log({ status: "error", taskId, errorCode });
+    const code = Number((error as { code?: unknown } | null)?.code);
+    log({ status: "error", taskId, errorCode, stage,
+      ...(Number.isSafeInteger(code) && code > 0 && code < 100000 ? { providerCode: code } : {}) });
     return deliveryFailureResponse(errorCode);
   }
 }
