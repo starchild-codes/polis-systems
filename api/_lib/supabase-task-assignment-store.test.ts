@@ -43,6 +43,17 @@ function clientHarness() {
 }
 
 describe("Twilio task-assignment sender", () => {
+  it("surfaces the provider template restriction without exposing provider details", async () => {
+    const client: TwilioTaskAssignmentClient = {
+      messages: { async create() {
+        throw Object.assign(new Error("private provider detail"), { code: 21654, status: 400 });
+      } },
+    };
+    await assert.rejects(
+      () => new TwilioTaskAssignmentSender(config, client).send({ ...message, deliveryMode: "freeform" }),
+      /assignment_provider_restricted/u,
+    );
+  });
   it("uses a free-form body inside the service window even when a ContentSid exists", async () => {
     const harness = clientHarness();
     const sender = new TwilioTaskAssignmentSender(config, harness.client);

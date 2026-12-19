@@ -167,6 +167,7 @@ export function isWhatsAppCustomerServiceWindowOpen(
 
 export type AssignmentDeliveryErrorCode =
   | "assignment_template_required"
+  | "assignment_provider_restricted"
   | "assignment_template_invalid"
   | "assignment_sender_unavailable"
   | "assignment_send_failed";
@@ -179,6 +180,12 @@ export class AssignmentDeliveryError extends Error {
 }
 
 function deliveryFailureResponse(code: AssignmentDeliveryErrorCode): AssignmentResponse {
+  if (code === "assignment_provider_restricted") {
+    return jsonResponse(409, {
+      error: "Twilio requires a supported WhatsApp template for this send. Trial accounts only support Twilio's preset templates. A fully enabled account may be needed for custom assignments.",
+      errorCode: code,
+    });
+  }
   if (code === "assignment_template_required") {
     return jsonResponse(409, {
       error: "This collector is outside WhatsApp's 24-hour messaging window. Configure the approved task-assignment template, then retry.",
