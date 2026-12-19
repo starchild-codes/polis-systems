@@ -102,6 +102,10 @@ export interface SafeReviewNotificationLog {
 export interface ReviewNotificationDependencies {
   store: ReviewNotificationStore;
   sender: ReviewNotificationSender;
+  resolveDelivery?: (notificationId: string, organizationId: string) => Promise<{
+    sender: ReviewNotificationSender; approvedContentSid?: string; rejectedContentSid?: string;
+    lastInteractionAt?: string | null;
+  }>;
   approvedContentSid?: string;
   rejectedContentSid?: string;
   now?: () => Date;
@@ -305,11 +309,24 @@ export async function deliverReviewNotification(
     };
   }
 
+  let delivery: Pick<ReviewNotificationDependencies, "sender" | "approvedContentSid" | "rejectedContentSid"> = dependencies;
+  let lastInteractionAt = claim.lastInteractionAt;
+  if (dependencies.resolveDelivery) {
+    try {
+      const resolved = await dependencies.resolveDelivery(claim.notificationId, organizationId);
+      delivery = resolved;
+      lastInteractionAt = resolved.lastInteractionAt ?? null;
+    } catch {
+      await safelyMarkFailed(dependencies.store, claim.notificationId, "account_route_unavailable");
+      return { notificationId: claim.notificationId, status: "failed", retryable: true,
+        message: "Review saved, but the WhatsApp account route could not be verified." };
+    }
+  }
   const contentSid = claim.notificationType === "submission_approved"
-    ? dependencies.approvedContentSid
-    : dependencies.rejectedContentSid;
+    ? delivery.approvedContentSid
+    : delivery.rejectedContentSid;
   const now = dependencies.now?.() || new Date();
-  if (!contentSid && !isCustomerServiceWindowOpen(claim.lastInteractionAt, now)) {
+  if (!contentSid && !isCustomerServiceWindowOpen(lastInteractionAt, now)) {
     await safelyMarkFailed(dependencies.store, claim.notificationId, "template_required");
     return {
       notificationId: claim.notificationId,
@@ -337,7 +354,7 @@ export async function deliverReviewNotification(
   );
   let sent: { messageSid: string };
   try {
-    sent = await dependencies.sender.send({
+    sent = await delivery.sender.send({
       to: `whatsapp:${phone}`,
       body: message.body,
       ...(contentSid ? { contentSid } : {}),

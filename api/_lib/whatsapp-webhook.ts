@@ -126,6 +126,7 @@ export interface WhatsAppWebhookDependencies {
     parameters: Record<string, string>,
   ) => boolean;
   proofMediaService?: WhatsAppProofMediaService;
+  verifySessionAccount?: (collector: CollectorIdentity) => Promise<boolean>;
   log?: (entry: SafeWebhookLog) => void;
 }
 
@@ -457,6 +458,11 @@ export async function handleWhatsAppWebhook(
     }
 
     const collector = matches[0];
+    if (dependencies.verifySessionAccount && !await dependencies.verifySessionAccount(collector)) {
+      await markErrorSafely(dependencies.store, inbound.messageSid, "session_account_mismatch");
+      log({ messageSid: inbound.messageSid, status: "rejected", errorCode: "session_account_mismatch" });
+      return twimlResponse(GENERIC_ERROR_MESSAGE, 403);
+    }
 
     if (isCompleteProofStore(dependencies.store) && dependencies.proofMediaService) {
       let proofContext;

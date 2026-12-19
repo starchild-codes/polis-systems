@@ -1,3 +1,4 @@
+import { resolveWhatsAppReviewDelivery } from "../_lib/whatsapp-account-routing.js";
 import type { IncomingHttpHeaders } from "node:http";
 import {
   handleReviewNotificationRetry,
@@ -60,6 +61,8 @@ export default async function handler(
       {
         store: new SupabaseReviewNotificationStore(serviceClient, identityClient),
         sender: new TwilioReviewNotificationSender(config),
+        resolveDelivery: (notificationId, organizationId) =>
+          resolveWhatsAppReviewDelivery(serviceClient, notificationId, organizationId),
         approvedContentSid: config.twilioReviewApprovedContentSid,
         rejectedContentSid: config.twilioReviewRejectedContentSid,
         log: writeSafeLog,

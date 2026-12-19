@@ -2,7 +2,8 @@ import type { IncomingHttpHeaders } from "node:http";
 import twilio from "twilio";
 import {
   createWebhookSupabaseClient,
-  loadWhatsAppServerConfig,
+  loadActiveWhatsAppServerConfig,
+  whatsappCutoverAt,
   SupabaseWhatsAppWebhookStore,
 } from "../_lib/supabase-webhook-store.js";
 import {
@@ -49,7 +50,7 @@ export default async function handler(
   }
 
   try {
-    const config = loadWhatsAppServerConfig();
+    const config = loadActiveWhatsAppServerConfig();
     const supabase = createWebhookSupabaseClient(config);
     const store = new SupabaseWhatsAppWebhookStore(supabase);
     const proofMediaService = new SupabaseTwilioProofMediaService(supabase, {
@@ -72,6 +73,21 @@ export default async function handler(
         expectedSender: config.twilioWhatsAppFrom,
         proofMediaService,
         validateSignature: twilio.validateRequest,
+        ...(whatsappCutoverAt() != null ? { verifySessionAccount: async (collector: { id: string; organizationId: string }) => {
+          const { data, error } = await supabase.from("whatsapp_sessions")
+            .select("last_outbound_message_sid")
+            .eq("collector_id", collector.id).eq("organization_id", collector.organizationId)
+            .in("conversation_state", ["awaiting_acceptance", "awaiting_before_photo", "awaiting_after_photo", "awaiting_details"])
+            .maybeSingle();
+          if (error) return false;
+          if (!data) return true;
+          if (!data.last_outbound_message_sid) return false;
+          try {
+            const message = await twilio(config.twilioAccountSid, config.twilioAuthToken)
+              .messages(data.last_outbound_message_sid as string).fetch();
+            return message.accountSid === config.twilioAccountSid && message.from === config.twilioWhatsAppFrom;
+          } catch { return false; }
+        } } : {}),
         log: writeSafeLog,
       },
     );
