@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import twilio from "twilio";
+import { createTwilioWhatsAppMessage } from "./twilio-message-create.js";
 import type {
   ReviewNotificationClaim,
   ReviewNotificationMembership,
@@ -215,10 +216,11 @@ export class TwilioReviewNotificationSender implements ReviewNotificationSender 
     private readonly config: WhatsAppServerConfig,
     client?: TwilioReviewClient,
   ) {
-    this.client = client ?? twilio(
-      config.twilioAccountSid,
-      config.twilioAuthToken,
-    ) as unknown as TwilioReviewClient;
+    if (client) this.client = client;
+    else {
+      const sdk = twilio(config.twilioAccountSid, config.twilioAuthToken) as unknown as TwilioReviewClient;
+      this.client = { content: sdk.content, messages: { create: (input) => createTwilioWhatsAppMessage(config, input) } };
+    }
   }
 
   async send(message: ReviewNotificationMessage): Promise<{ messageSid: string }> {
