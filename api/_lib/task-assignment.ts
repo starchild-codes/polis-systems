@@ -92,6 +92,7 @@ export interface SafeAssignmentLog {
   errorCode?: string;
   stage?: string;
   providerCode?: number;
+  reason?: string;
 }
 
 export interface AssignmentRequest {
@@ -265,12 +266,14 @@ export async function handleTaskAssignment(
   let stage = "authorization";
   let twilioAcceptedMessage = false;
   try {
+    stage = "identity";
     const user = await dependencies.store.authenticate(accessToken);
     if (!user) {
       log({ status: "rejected", taskId, errorCode: "invalid_session" });
       return jsonResponse(401, { error: "Authentication required." });
     }
 
+    stage = "profile_and_task";
     const [profile, task] = await Promise.all([
       dependencies.store.getProfile(user.id),
       dependencies.store.getTask(taskId),
@@ -281,6 +284,7 @@ export async function handleTaskAssignment(
       return jsonResponse(403, { error: "You do not have access to this task." });
     }
 
+    stage = "membership";
     const membership = await dependencies.store.getMembership(user.id, task.organizationId);
     if (
       !membership
@@ -299,6 +303,7 @@ export async function handleTaskAssignment(
       return jsonResponse(422, { error: "Assign a collector before sending through WhatsApp." });
     }
 
+    stage = "collector";
     const collector = await dependencies.store.getCollector(task.collectorId);
     if (!collector) return jsonResponse(404, { error: "Assigned collector not found." });
     if (collector.organizationId !== task.organizationId) {
@@ -384,7 +389,10 @@ export async function handleTaskAssignment(
       ? error.safeCode
       : "assignment_send_failed";
     const code = Number((error as { code?: unknown } | null)?.code);
-    log({ status: "error", taskId, errorCode, stage,
+    const safeErrors = ["profile_lookup_failed", "task_lookup_failed", "zone_lookup_failed", "membership_lookup_failed",
+      "collector_lookup_failed", "collector_interaction_lookup_failed", "assignment_prepare_failed", "assignment_finalize_failed"];
+    const reason = error instanceof Error && safeErrors.includes(error.message) ? error.message : undefined;
+    log({ status: "error", taskId, errorCode, stage, ...(reason ? { reason } : {}),
       ...(Number.isSafeInteger(code) && code > 0 && code < 100000 ? { providerCode: code } : {}) });
     return deliveryFailureResponse(errorCode);
   }
