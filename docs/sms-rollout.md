@@ -52,9 +52,10 @@ against the provider log; do not repeat a send with unknown outcome.
 
 ## Collector walkthrough
 
-Provide the approved SMS disclosure outside SMS before asking a collector to
-join: identify Polis Systems, assignment and review messages, varying frequency,
-message/data rates, STOP and HELP, real support, terms and privacy links.
+Share https://www.poliss.app/sms-consent with each collector before asking them
+to join. The page explains the program, privacy, terms, STOP and HELP. Give them
+the registered sender number through their organization administrator once it
+is approved. Review the disclosure with the organization before registration.
 Obtain voluntary consent and retain evidence. A unique active collector texts
 START from their registered phone. STOP revokes SMS and closes the current
 conversation; START does not resume an old task. Reconcile interrupted work with

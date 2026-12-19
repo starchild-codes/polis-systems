@@ -2,6 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
+      "source": "/sms-consent",
+      "destination": "/sms-consent.html"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }

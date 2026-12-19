@@ -44,7 +44,7 @@ export async function handleSmsWebhook(request: WebhookRequest, config: SmsConfi
       || !/^\d{1,2}$/.test(p.NumMedia || "0")) return { status: 400, headers, body: "Invalid request" };
   const command = (p.Body || "").trim().toUpperCase();
   const optOut = p.OptOutType || (new Set(["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "REVOKE", "OPTOUT"]).has(command)
-    ? "STOP" : ["START", "UNSTOP", "YES"].includes(command) ? "START" : ["HELP", "INFO"].includes(command) ? "HELP" : "");
+    ? "STOP" : ["START", "UNSTOP"].includes(command) ? "START" : ["HELP", "INFO"].includes(command) ? "HELP" : "");
   if (optOut && !["STOP", "START", "HELP"].includes(optOut)) return { status: 400, headers, body: "Invalid request" };
   try {
     const code = await store.process({ messageSid: p.MessageSid, accountSid: p.AccountSid, phone: p.From,
