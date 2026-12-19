@@ -67,6 +67,50 @@ export function loadWhatsAppServerConfig(
   };
 }
 
+/** Legacy credentials remain available for historical review notifications and receipts. */
+export function loadActiveWhatsAppServerConfig(
+  environment: NodeJS.ProcessEnv = process.env,
+): WhatsAppServerConfig {
+  const legacy = loadWhatsAppServerConfig(environment);
+  const values = [
+    environment.TWILIO_WHATSAPP_V2_ACCOUNT_SID,
+    environment.TWILIO_WHATSAPP_V2_AUTH_TOKEN,
+    environment.TWILIO_WHATSAPP_V2_FROM,
+    environment.TWILIO_WHATSAPP_V2_CUTOVER_AT,
+  ];
+  if (values.every((value) => !value)) return legacy;
+  const [accountSid, authToken, from, cutover] = values;
+  if (!accountSid || !/^AC[0-9a-f]{32}$/iu.test(accountSid) || !authToken
+      || !from || !/^whatsapp:\+[1-9]\d{7,14}$/u.test(from)
+      || !cutover || !Number.isFinite(Date.parse(cutover))) {
+    throw new Error("incomplete_whatsapp_v2_configuration");
+  }
+  return {
+    ...legacy,
+    twilioAccountSid: accountSid,
+    twilioAuthToken: authToken,
+    twilioWhatsAppFrom: from,
+    twilioTaskAssignmentContentSid: environment.TWILIO_WHATSAPP_V2_TASK_ASSIGNMENT_CONTENT_SID?.trim() || undefined,
+    twilioReviewApprovedContentSid: environment.TWILIO_WHATSAPP_V2_REVIEW_APPROVED_CONTENT_SID?.trim() || undefined,
+    twilioReviewRejectedContentSid: environment.TWILIO_WHATSAPP_V2_REVIEW_REJECTED_CONTENT_SID?.trim() || undefined,
+  };
+}
+
+export function whatsappCutoverAt(environment: NodeJS.ProcessEnv = process.env): number | null {
+  if (!environment.TWILIO_WHATSAPP_V2_CUTOVER_AT) return null;
+  // Validate the entire configuration before using the cutover.
+  loadActiveWhatsAppServerConfig(environment);
+  return Date.parse(environment.TWILIO_WHATSAPP_V2_CUTOVER_AT);
+}
+
+export function whatsappConfigForAccount(accountSid: string | undefined,
+  environment: NodeJS.ProcessEnv = process.env): WhatsAppServerConfig | null {
+  const active = loadActiveWhatsAppServerConfig(environment);
+  if (accountSid === active.twilioAccountSid) return active;
+  const legacy = loadWhatsAppServerConfig(environment);
+  return accountSid === legacy.twilioAccountSid ? legacy : null;
+}
+
 export function createWebhookSupabaseClient(config: WhatsAppServerConfig): SupabaseClient {
   return createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
