@@ -245,6 +245,9 @@ export class TwilioTaskAssignmentSender implements TaskAssignmentSender {
         code: Number.isSafeInteger(twilioCode) && twilioCode > 0 && twilioCode < 100000 ? twilioCode : null,
         status: Number.isSafeInteger(httpStatus) && httpStatus >= 400 && httpStatus <= 599 ? httpStatus : null,
       });
+      if (twilioCode === 21654) {
+        throw new AssignmentDeliveryError("assignment_provider_restricted");
+      }
       if (twilioCode === 63016) {
         throw new AssignmentDeliveryError("assignment_template_required");
       }
