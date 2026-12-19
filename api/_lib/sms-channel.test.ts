@@ -45,6 +45,11 @@ it("handles STOP aliases, START and HELP without sending duplicate opt-out confi
     assert.equal((await handleSmsWebhook(signed({Body,OptOutType:expected}),config,{process:async()=> "help"})).body,"<Response/>");
   }
 });
+it("does not interpret an ordinary YES as consent", async () => {
+  await handleSmsWebhook(signed({Body:"YES"}),config,{process:async input=>{
+    assert.equal(input.optOut, ""); return "invalid";
+  }});
+});
 it("accepts signed delivery receipts for the signed channel only", async () => {
   const req = signed({From:config.from,To:phone,MessageStatus:"delivered"},"/api/twilio/message-status?channel=sms");
   let count=0;
