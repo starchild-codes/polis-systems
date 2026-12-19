@@ -28,7 +28,7 @@ interface TaskRow {
 }
 
 export class SupabaseTaskAssignmentStore implements TaskAssignmentStore {
-  constructor(private readonly supabase: SupabaseClient) {}
+  constructor(private readonly supabase: SupabaseClient, private readonly inboundSince?: number | null) {}
 
   async authenticate(accessToken: string): Promise<AuthenticatedUser | null> {
     const { data, error } = await this.supabase.auth.getUser(accessToken);
@@ -123,12 +123,14 @@ export class SupabaseTaskAssignmentStore implements TaskAssignmentStore {
   }
 
   async getLastInboundAt(collectorId: string, organizationId: string): Promise<string | null> {
-    const { data, error } = await this.supabase
+    let query = this.supabase
       .from("whatsapp_webhook_events")
       .select("created_at")
       .eq("collector_id", collectorId)
       .eq("organization_id", organizationId)
-      .eq("event_type", "inbound")
+      .eq("event_type", "inbound");
+    if (this.inboundSince != null) query = query.gte("created_at", new Date(this.inboundSince).toISOString());
+    const { data, error } = await query
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
