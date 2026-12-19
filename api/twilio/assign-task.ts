@@ -53,7 +53,7 @@ export default async function handler(
 
   try {
     const config = loadActiveWhatsAppServerConfig();
-    const store = new SupabaseTaskAssignmentStore(createWebhookSupabaseClient(config), whatsappCutoverAt());
+    const store = new SupabaseTaskAssignmentStore(createWebhookSupabaseClient(config), whatsappCutoverAt(), config);
     const result = await handleTaskAssignment(
       {
         method: request.method,
