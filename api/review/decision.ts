@@ -63,8 +63,8 @@ export default async function handler(
       {
         store: new SupabaseReviewNotificationStore(serviceClient, identityClient),
         sender: new TwilioReviewNotificationSender(config),
-        resolveDelivery: (notificationId, organizationId) =>
-          resolveWhatsAppReviewDelivery(serviceClient, notificationId, organizationId),
+        resolveDelivery: (notificationId, organizationId, phone) =>
+          resolveWhatsAppReviewDelivery(serviceClient, notificationId, organizationId, phone),
         approvedContentSid: config.twilioReviewApprovedContentSid,
         rejectedContentSid: config.twilioReviewRejectedContentSid,
         log: writeSafeLog,

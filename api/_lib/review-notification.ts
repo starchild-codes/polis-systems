@@ -102,7 +102,7 @@ export interface SafeReviewNotificationLog {
 export interface ReviewNotificationDependencies {
   store: ReviewNotificationStore;
   sender: ReviewNotificationSender;
-  resolveDelivery?: (notificationId: string, organizationId: string) => Promise<{
+  resolveDelivery?: (notificationId: string, organizationId: string, phone: string) => Promise<{
     sender: ReviewNotificationSender; approvedContentSid?: string; rejectedContentSid?: string;
     lastInteractionAt?: string | null;
   }>;
@@ -313,7 +313,7 @@ export async function deliverReviewNotification(
   let lastInteractionAt = claim.lastInteractionAt;
   if (dependencies.resolveDelivery) {
     try {
-      const resolved = await dependencies.resolveDelivery(claim.notificationId, organizationId);
+      const resolved = await dependencies.resolveDelivery(claim.notificationId, organizationId, phone);
       delivery = resolved;
       lastInteractionAt = resolved.lastInteractionAt ?? null;
     } catch {

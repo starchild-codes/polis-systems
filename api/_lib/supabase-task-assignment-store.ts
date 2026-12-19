@@ -12,6 +12,7 @@ import type {
   TaskAssignmentStore,
 } from "./task-assignment.js";
 import { AssignmentDeliveryError } from "./task-assignment.js";
+import { getWhatsAppInboundAt } from "./whatsapp-inbound-window.js";
 import type { WhatsAppServerConfig } from "./supabase-webhook-store.js";
 
 interface TaskRow {
@@ -28,7 +29,7 @@ interface TaskRow {
 }
 
 export class SupabaseTaskAssignmentStore implements TaskAssignmentStore {
-  constructor(private readonly supabase: SupabaseClient, private readonly inboundSince?: number | null) {}
+  constructor(private readonly supabase: SupabaseClient, private readonly inboundSince?: number | null, private readonly activeConfig?: WhatsAppServerConfig) {}
 
   async authenticate(accessToken: string): Promise<AuthenticatedUser | null> {
     const { data, error } = await this.supabase.auth.getUser(accessToken);
@@ -123,6 +124,11 @@ export class SupabaseTaskAssignmentStore implements TaskAssignmentStore {
   }
 
   async getLastInboundAt(collectorId: string, organizationId: string): Promise<string | null> {
+    if (this.inboundSince != null && this.activeConfig) {
+      const collector = await this.getCollector(collectorId);
+      if (!collector || collector.organizationId !== organizationId || !collector.phoneE164) return null;
+      return getWhatsAppInboundAt(this.activeConfig, collector.phoneE164, this.inboundSince);
+    }
     let query = this.supabase
       .from("whatsapp_webhook_events")
       .select("created_at")

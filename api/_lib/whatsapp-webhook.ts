@@ -77,6 +77,7 @@ export interface CollectorIdentity {
 export interface WhatsAppWebhookStore extends Partial<WhatsAppProofStore> {
   claim(messageSid: string, hasMedia: boolean): Promise<WebhookEventClaim>;
   findCollectorsByPhone(phoneE164: string): Promise<CollectorIdentity[]>;
+  findActiveCollector?(collectors: CollectorIdentity[]): Promise<CollectorIdentity | null>;
   markProcessed(
     messageSid: string,
     status: "recognized" | "unrecognized",
@@ -446,6 +447,10 @@ export async function handleWhatsAppWebhook(
       return twimlResponse(UNRECOGNIZED_COLLECTOR_MESSAGE);
     }
 
+    if (matches.length > 1 && dependencies.store.findActiveCollector) {
+      const active = await dependencies.store.findActiveCollector(matches);
+      if (active) matches = [active];
+    }
     if (matches.length !== 1 || !matches[0]?.organizationId) {
       await markErrorSafely(dependencies.store, inbound.messageSid, "ambiguous_collector");
       log({

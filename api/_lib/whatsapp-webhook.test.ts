@@ -321,6 +321,19 @@ describe("Twilio WhatsApp webhook", () => {
     assert.doesNotMatch(response.body, /service role key/);
   });
 
+  it("routes a shared phone only when exactly one active assignment identifies the collector", async () => {
+    const collectors = [{ id: "a", organizationId: "org-a" }, { id: "b", organizationId: "org-b" }];
+    const process = tracked(async (_collector: { id: string; organizationId: string }) => "accepted" as const);
+    const store = createStore({
+      findCollectorsByPhone: async () => collectors,
+      findActiveCollector: async () => collectors[1],
+      processTaskResponse: process,
+    });
+    const response = await execute(createRequest(), store);
+    assert.equal(response.status, 200);
+    assert.deepEqual(process.calls[0][0], collectors[1]);
+  });
+
   it("fails closed when one phone ambiguously matches multiple organizations", async () => {
     const markError = tracked(async (_messageSid: string, _errorCode: string) => undefined);
     const store = createStore({

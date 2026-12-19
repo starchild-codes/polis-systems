@@ -159,6 +159,17 @@ export class SupabaseWhatsAppWebhookStore implements WhatsAppWebhookStore, Whats
     }));
   }
 
+  async findActiveCollector(collectors: CollectorIdentity[]): Promise<CollectorIdentity | null> {
+    const { data, error } = await this.supabase.from("whatsapp_sessions")
+      .select("collector_id, organization_id")
+      .in("collector_id", collectors.map((collector) => collector.id))
+      .in("conversation_state", ["awaiting_acceptance", "awaiting_before_photo", "awaiting_after_photo", "awaiting_details"])
+      .in("assignment_status", ["awaiting_response", "accepted"]);
+    if (error || !data || data.length !== 1) return null;
+    return collectors.find((collector) => collector.id === data[0].collector_id
+      && collector.organizationId === data[0].organization_id) || null;
+  }
+
   async markProcessed(
     messageSid: string,
     status: "recognized" | "unrecognized",
