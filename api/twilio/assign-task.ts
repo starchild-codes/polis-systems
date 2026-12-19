@@ -1,7 +1,8 @@
 import type { IncomingHttpHeaders } from "node:http";
 import {
   createWebhookSupabaseClient,
-  loadWhatsAppServerConfig,
+  loadActiveWhatsAppServerConfig,
+  whatsappCutoverAt,
 } from "../_lib/supabase-webhook-store.js";
 import {
   SupabaseTaskAssignmentStore,
@@ -51,8 +52,8 @@ export default async function handler(
   }
 
   try {
-    const config = loadWhatsAppServerConfig();
-    const store = new SupabaseTaskAssignmentStore(createWebhookSupabaseClient(config));
+    const config = loadActiveWhatsAppServerConfig();
+    const store = new SupabaseTaskAssignmentStore(createWebhookSupabaseClient(config), whatsappCutoverAt());
     const result = await handleTaskAssignment(
       {
         method: request.method,
