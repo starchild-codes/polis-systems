@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import twilio from "twilio";
+import { createTwilioWhatsAppMessage } from "./twilio-message-create.js";
 import type {
   AssignmentCollector,
   AssignmentMembership,
@@ -207,7 +207,7 @@ export class TwilioTaskAssignmentSender implements TaskAssignmentSender {
     client?: TwilioTaskAssignmentClient,
   ) {
     this.client = client
-      || (twilio(config.twilioAccountSid, config.twilioAuthToken) as unknown as TwilioTaskAssignmentClient);
+      || { messages: { create: (input) => createTwilioWhatsAppMessage(config, input) } };
   }
 
   async send(message: OutboundAssignmentMessage): Promise<{ messageSid: string }> {
